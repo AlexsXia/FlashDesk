@@ -18,8 +18,11 @@ import 'package:url_launcher/url_launcher_string.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../theme.dart';
+import '../xia_auth.dart';
 import '../xia_login_dialog.dart';
 import '../xia_peer.dart';
+import '../xia_settings_dialog.dart';
+import '../xia_wallpaper.dart';
 
 class XiaHomePage extends StatefulWidget {
   const XiaHomePage({super.key});
@@ -53,6 +56,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
     super.initState();
     _heroImage = bind.mainGetLocalOption(key: 'custom-hero-image');
     bind.mainLoadRecentPeers();
+    unawaited(xiaSyncDeviceSecret());
     _initOnlineTracking();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
@@ -192,6 +196,19 @@ class _XiaHomePageState extends State<XiaHomePage> {
   }) {
     if (peer.id == _demoId) {
       showToast('演示设备仅用于界面预览，请添加真实设备');
+      return;
+    }
+    final secret = _inAddressBook(peer) ? xiaAccountDevicePassword() : '';
+    if (secret.isNotEmpty) {
+      unawaited(connect(
+        context,
+        peer.id,
+        password: secret,
+        isFileTransfer: isFileTransfer,
+        isTerminal: isTerminal,
+        isTcpTunneling: isTcpTunneling,
+        isViewCamera: isViewCamera,
+      ));
       return;
     }
     connectInPeerTab(
@@ -1300,7 +1317,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
   }
 
   Future<void> _showSettingsDialog() async {
-    DesktopSettingPage.switch2page(SettingsTabKey.general);
+    await showXiaSettingsDialog(context);
   }
 
   Future<void> _showAboutDialog() async {
@@ -1596,8 +1613,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
           ),
           _HoverCircle(
             icon: Icons.monitor_outlined,
-            onTap: () =>
-                DesktopSettingPage.switch2page(SettingsTabKey.display),
+            onTap: () => showXiaSettingsDialog(
+                context, initialTab: SettingsTabKey.display),
           ),
           const SizedBox(width: 8),
           Stack(
@@ -1773,6 +1790,12 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 Icons.desktop_windows,
                 size: 310,
                 color: Colors.white.withOpacity(0.10),
+              ),
+            ),
+            Positioned.fill(
+              child: XiaWallpaperLayer(
+                peerId: peer.id,
+                fallback: const SizedBox.shrink(),
               ),
             ),
             const Positioned.fill(

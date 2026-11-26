@@ -12,7 +12,10 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../theme.dart';
+import '../xia_auth.dart';
 import '../xia_peer.dart';
+import '../xia_wallpaper.dart';
+import 'xia_device_detail_page.dart';
 import 'xia_mobile_login_page.dart';
 
 /// Xia 远程风格的 iOS 首页：我的设备 / 远程协助 / 我的。
@@ -40,6 +43,7 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
   void initState() {
     super.initState();
     unawaited(bind.mainLoadRecentPeers());
+    unawaited(xiaSyncDeviceSecret());
     _assistId.addListener(_onAssistIdChanged);
     _initTracking();
   }
@@ -151,8 +155,13 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
   }
 
   Future<void> _connect(Peer peer) async {
-    await connect(context, peer.id,
-        password: peer.password.isNotEmpty ? peer.password : null);
+    await connect(context, peer.id, password: xiaPeerPassword(peer));
+  }
+
+  void _openDetail(Peer peer) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => XiaDeviceDetailPage(peer: peer)),
+    );
   }
 
   String _maskName(String name) {
@@ -428,7 +437,8 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => unawaited(_connect(peer)),
+          onTap: () => _openDetail(peer),
+          onLongPress: () => unawaited(_connect(peer)),
           child: Row(
             children: [
               SizedBox(
@@ -452,6 +462,10 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
                           color: Colors.white.withOpacity(0.9),
                         ),
                       ),
+                    ),
+                    XiaWallpaperLayer(
+                      peerId: peer.id,
+                      fallback: const SizedBox.shrink(),
                     ),
                     Positioned(
                       left: 8,
@@ -526,7 +540,7 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
         borderRadius: BorderRadius.circular(14),
         onTap: () {
           Navigator.of(context).pop();
-          unawaited(_connect(peer));
+          _openDetail(peer);
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),

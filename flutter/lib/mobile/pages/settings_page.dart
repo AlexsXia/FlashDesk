@@ -737,7 +737,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
       sections: [
         customClientSection,
         if (!bind.isDisableAccount() &&
-            !(isIOS &&
+            !((isIOS || isAndroid) &&
                 bind.mainGetLocalOption(key: 'custom-ui') != 'N'))
           SettingsSection(
             title: Text(translate('Account')),

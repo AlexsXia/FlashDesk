@@ -142,7 +142,7 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
       child: Row(
         children: [
           _RoundIconButton(
-            icon: Icons.arrow_back_ios_new,
+            icon: isIOS ? Icons.arrow_back_ios_new : Icons.arrow_back,
             onTap: () => Navigator.of(context).maybePop(),
           ),
           const SizedBox(width: 10),
@@ -457,6 +457,19 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
     );
   }
 
+  Future<void> _openCamera() async {
+    if (!_online) {
+      _offlineTip();
+      return;
+    }
+    await connect(
+      context,
+      _peer.id,
+      password: uuPeerPassword(_peer),
+      isViewCamera: true,
+    );
+  }
+
   Future<void> _openTerminal() async {
     if (!_online) {
       _offlineTip();
@@ -516,7 +529,22 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
     await connect(context, _peer.id, password: uuPeerPassword(_peer));
   }
 
-  void _showMoreMenu() {
+  Future<void> _toggleFavorite() async {
+    final favs = (await bind.mainGetFav()).toList();
+    if (favs.remove(_peer.id)) {
+      await bind.mainStoreFav(favs: favs);
+    } else {
+      favs.add(_peer.id);
+      await bind.mainStoreFav(favs: favs);
+    }
+    bind.mainLoadFavPeers();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _showMoreMenu() async {
+    final favs = await bind.mainGetFav();
+    if (!mounted) return;
+    final isFavorite = favs.contains(_peer.id);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: UuColors.surface,
@@ -527,6 +555,21 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: Icon(
+                isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
+                size: 22,
+              ),
+              title: Text(
+                translate(isFavorite
+                    ? 'Remove from Favorites'
+                    : 'Add to Favorites'),
+              ),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_toggleFavorite());
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.grid_view, size: 22),
               title: Text(translate('More tools')),
@@ -595,6 +638,9 @@ class _UuMoreToolsPage extends StatelessWidget {
                     state._openViewOnly),
                 _divider(),
                 _row(context, Icons.terminal, translate('Terminal'), state._openTerminal),
+                _divider(),
+                _row(context, Icons.photo_camera_outlined, translate('Camera'),
+                    state._openCamera),
                 _divider(),
                 _row(context, Icons.restart_alt_rounded, translate('Restart'),
                     () => state._confirmPower(UuSessionIntent.restart)),

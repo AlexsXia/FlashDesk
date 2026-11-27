@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -289,6 +290,20 @@ class _UuSettingsPageState extends State<UuSettingsPage> {
     );
   }
 
+  Future<void> _showAbout() async {
+    final version = await bind.mainGetVersion();
+    if (!mounted) return;
+    await showUuDialog<void>(
+      context,
+      title: bind.mainGetAppNameSync(),
+      message: translate('Version {$version}'),
+      actions: [
+        uuDialogFilledButton(
+            translate('Close'), () => Navigator.of(context).pop()),
+      ],
+    );
+  }
+
   void _openAdvancedSettings() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -406,6 +421,18 @@ class _UuSettingsPageState extends State<UuSettingsPage> {
               ),
               _divider(),
               _navRow(
+                icon: Icons.system_update_alt,
+                title: translate('Check for updates'),
+                onTap: checkUpdate,
+              ),
+              _divider(),
+              _navRow(
+                icon: Icons.info_outline,
+                title: translate('About'),
+                onTap: () => unawaited(_showAbout()),
+              ),
+              _divider(),
+              _navRow(
                 icon: Icons.help_outline,
                 title: translate('Help and feedback'),
                 onTap: () =>
@@ -494,7 +521,8 @@ class _UuSettingsPageState extends State<UuSettingsPage> {
         style: TextStyle(
           color: _muted,
           fontSize: 13,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
         ),
       ),
     );

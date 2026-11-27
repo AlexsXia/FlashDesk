@@ -22,7 +22,7 @@ Future<Map<String, dynamic>> xiaAuthRequest({
 }) async {
   final apiServer = await bind.mainGetApiServer();
   if (apiServer.isEmpty) {
-    throw XiaAuthException('未配置账号服务器');
+    throw XiaAuthException(translate('Account server is not configured'));
   }
   Object deviceInfo = const <String, dynamic>{};
   try {
@@ -61,7 +61,7 @@ Future<Map<String, dynamic>> xiaAuthRequest({
   }
   final token = data['access_token']?.toString() ?? '';
   if (token.isEmpty) {
-    throw XiaAuthException('服务器返回的数据不完整');
+    throw XiaAuthException(translate('The server returned incomplete data'));
   }
   await bind.mainSetLocalOption(key: 'access_token', value: token);
   await bind.mainSetLocalOption(

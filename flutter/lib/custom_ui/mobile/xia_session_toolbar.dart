@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common.dart' show translate;
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
+
+import '../xia_defaults.dart';
 
 const _kBarBg = Color(0xFF141416);
 const _kBarIcon = Color(0xFFF2F2F7);
 const _kBarLabel = Color(0xFFB4B4BA);
 const _kBarLine = Color(0xFF2C2C2E);
 
-/// Xia 远程风格的远控底栏：展开所有窗口 / 显示桌面 / 键盘 / 操作。
-class XiaSessionToolbar extends StatelessWidget {
+/// Xia 远程风格的远控底栏：展开所有窗口 / 显示桌面 / 键盘 / 静音 / 操作。
+class XiaSessionToolbar extends StatefulWidget {
   const XiaSessionToolbar({
     Key? key,
     required this.ffi,
@@ -21,8 +24,22 @@ class XiaSessionToolbar extends StatelessWidget {
   final VoidCallback onKeyboard;
   final VoidCallback onPanel;
 
+  @override
+  State<XiaSessionToolbar> createState() => _XiaSessionToolbarState();
+}
+
+class _XiaSessionToolbarState extends State<XiaSessionToolbar> {
+  FFI get ffi => widget.ffi;
+
   bool get _isMac => ffi.ffiModel.pi.platform == kPeerPlatformMacOS;
   bool get _isWin => ffi.ffiModel.pi.platform == kPeerPlatformWindows;
+
+  bool get _muted => bind.sessionGetToggleOptionSync(
+      sessionId: ffi.sessionId, arg: 'disable-audio');
+
+  bool get _audioAllowed =>
+      ffi.connType == ConnType.defaultConn &&
+      ffi.ffiModel.permissions['audio'] != false;
 
   void _sendKey(String name, {bool ctrl = false, bool command = false}) {
     bind.sessionInputKey(
@@ -55,16 +72,29 @@ class XiaSessionToolbar extends StatelessWidget {
     }
   }
 
+  Future<void> _toggleMute() async {
+    await bind.sessionToggleOption(
+        sessionId: ffi.sessionId, value: 'disable-audio');
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _togglePointerMode() async {
+    final next = xiaInputModeNotifier.value == XiaInputMode.trackpad
+        ? XiaInputMode.touch
+        : XiaInputMode.trackpad;
+    final touch = next == XiaInputMode.touch;
+    if (ffi.ffiModel.touchMode != touch) {
+      ffi.ffiModel.toggleTouchMode();
+    }
+    await bind.mainSetLocalOption(
+        key: kOptionTouchMode, value: touch ? 'Y' : 'N');
+    await setXiaInputMode(next);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final items = <Widget>[
-      if (_isMac || _isWin) ...[
-        _item(Icons.grid_view_rounded, '展开所有窗口', _showAllWindows),
-        _item(Icons.desktop_windows_outlined, '显示桌面', _showDesktop),
-      ],
-      _item(Icons.keyboard_outlined, '键盘', onKeyboard),
-      _item(Icons.tune_rounded, '操作', onPanel),
-    ];
+    final landscape =
+        MediaQuery.of(context).orientation == Orientation.landscape;
     return Container(
       decoration: const BoxDecoration(
         color: _kBarBg,
@@ -73,9 +103,40 @@ class XiaSessionToolbar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 60,
-          child: Row(
-            children: [for (final item in items) Expanded(child: item)],
+          height: landscape ? 52 : 60,
+          child: ValueListenableBuilder<XiaInputMode>(
+            valueListenable: xiaInputModeNotifier,
+            builder: (context, mode, _) {
+              final muted = _muted;
+              final items = <Widget>[
+                if (_isMac || _isWin) ...[
+                  _item(Icons.grid_view_rounded, translate('All windows'), _showAllWindows),
+                  _item(Icons.desktop_windows_outlined, translate('Show desktop'), _showDesktop),
+                ],
+                _item(
+                  mode == XiaInputMode.trackpad
+                      ? Icons.touch_app_outlined
+                      : Icons.mouse_outlined,
+                  mode == XiaInputMode.trackpad
+                      ? translate('Trackpad')
+                      : (mode == XiaInputMode.touch ? translate('Touch') : translate('Mouse')),
+                  _togglePointerMode,
+                ),
+                _item(Icons.keyboard_outlined, translate('Keyboard'), widget.onKeyboard),
+                if (_audioAllowed)
+                  _item(
+                    muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
+                    muted ? translate('Muted') : translate('Mute'),
+                    _toggleMute,
+                  ),
+                _item(Icons.tune_rounded, translate('Actions'), widget.onPanel),
+              ];
+              return Row(
+                children: [
+                  for (final item in items) Expanded(child: item),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -94,7 +155,7 @@ class XiaSessionToolbar extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: _kBarLabel, fontSize: 11),
+            style: const TextStyle(color: _kBarLabel, fontSize: 12),
           ),
         ],
       ),

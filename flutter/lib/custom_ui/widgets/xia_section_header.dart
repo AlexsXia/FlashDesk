@@ -14,7 +14,7 @@ class XiaSectionHeader extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             color: XiaTheme.textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.w600,

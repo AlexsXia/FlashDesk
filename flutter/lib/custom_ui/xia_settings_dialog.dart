@@ -1,11 +1,20 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter_hbb/common.dart' hide Dialog;
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher_string.dart';
 
+import 'design/xia_tokens.dart';
 import 'theme.dart';
+import 'xia_login_dialog.dart';
+import 'widgets/xia_account.dart';
+import 'widgets/xia_feedback.dart';
 
-/// Xia 远程风格的设置弹框：顶部图标分页，每个设置分组一页。
+/// Xia 远程风格的设置弹框：左侧分组列表，账号 / 关于为自定义页，
+/// 其余分组复用桌面端设置内容，底部可进入完整的高级设置。
 Future<void> showXiaSettingsDialog(
   BuildContext context, {
   SettingsTabKey initialTab = SettingsTabKey.general,
@@ -17,24 +26,40 @@ Future<void> showXiaSettingsDialog(
   );
 }
 
-class _XiaTab {
-  const _XiaTab(this.key, this.label, this.icon, this.selectedIcon);
+enum _XiaPane { account, about }
 
-  final SettingsTabKey key;
+class _XiaNavItem {
+  const _XiaNavItem({
+    required this.label,
+    required this.icon,
+    this.tab,
+    this.pane,
+  });
+
   final String label;
   final IconData icon;
-  final IconData selectedIcon;
+  final SettingsTabKey? tab;
+  final _XiaPane? pane;
+
+  Object get value => tab ?? pane!;
 }
 
-const _allTabs = <_XiaTab>[
-  _XiaTab(SettingsTabKey.general, '常规', Icons.settings_outlined, Icons.settings),
-  _XiaTab(SettingsTabKey.safety, '安全', Icons.enhanced_encryption_outlined,
-      Icons.enhanced_encryption),
-  _XiaTab(SettingsTabKey.network, '网络', Icons.link_outlined, Icons.link),
-  _XiaTab(SettingsTabKey.display, '显示', Icons.desktop_windows_outlined,
-      Icons.desktop_windows),
-  _XiaTab(SettingsTabKey.printer, '打印机', Icons.print_outlined, Icons.print),
-];
+final _stockTabs = <SettingsTabKey, _XiaNavItem>{
+  SettingsTabKey.general: _XiaNavItem(
+      label: translate('General settings'), icon: Icons.tune, tab: SettingsTabKey.general),
+  SettingsTabKey.safety: _XiaNavItem(
+      label: translate('Security'),
+      icon: Icons.enhanced_encryption_outlined,
+      tab: SettingsTabKey.safety),
+  SettingsTabKey.network:
+      _XiaNavItem(label: translate('Network'), icon: Icons.link, tab: SettingsTabKey.network),
+  SettingsTabKey.display: _XiaNavItem(
+      label: translate('Display'),
+      icon: Icons.desktop_windows_outlined,
+      tab: SettingsTabKey.display),
+  SettingsTabKey.printer: _XiaNavItem(
+      label: translate('Printer'), icon: Icons.print_outlined, tab: SettingsTabKey.printer),
+};
 
 class _XiaSettingsDialog extends StatefulWidget {
   const _XiaSettingsDialog({required this.initialTab});
@@ -46,17 +71,30 @@ class _XiaSettingsDialog extends StatefulWidget {
 }
 
 class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
-  late final List<_XiaTab> _tabs = _allTabs
-      .where((tab) => DesktopSettingPage.tabKeys.contains(tab.key))
-      .toList();
-  late SettingsTabKey _selected = _tabs.any((tab) => tab.key == widget.initialTab)
+  late final List<_XiaNavItem> _items = [
+    _XiaNavItem(
+        label: translate('Account'), icon: Icons.account_circle_outlined, pane: _XiaPane.account),
+    for (final tab in DesktopSettingPage.tabKeys)
+      if (_stockTabs[tab] != null) _stockTabs[tab]!,
+    _XiaNavItem(
+        label: translate('About'), icon: Icons.info_outline, pane: _XiaPane.about),
+  ];
+
+  late Object _selected = _items
+          .any((item) => item.tab == widget.initialTab)
       ? widget.initialTab
-      : _tabs.first.key;
+      : _items.first.value;
+
+  void _openAdvanced() {
+    Navigator.of(context).pop();
+    DesktopSettingPage.switch2page(SettingsTabKey.general);
+  }
 
   @override
   Widget build(BuildContext context) {
+    XiaColors.apply(context);
     final size = MediaQuery.of(context).size;
-    final width = math.min(620.0, size.width - 64);
+    final width = math.min(800.0, size.width - 64);
     final height = math.min(640.0, size.height - 96);
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -77,20 +115,24 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
             ),
           ],
         ),
-        child: Column(
-          children: [
-            _titleBar(),
-            _tabBar(),
-            const Divider(height: 1, thickness: 1, color: XiaTheme.divider),
-            Expanded(
-              child: Center(
-                child: SizedBox(
-                  width: 570,
-                  child: DesktopSettingContent(tabKey: _selected),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            children: [
+              _titleBar(),
+              Divider(height: 1, thickness: 1, color: XiaTheme.divider),
+              Expanded(
+                child: Row(
+                  children: [
+                    _sidebar(),
+                    VerticalDivider(
+                        width: 1, thickness: 1, color: XiaTheme.divider),
+                    Expanded(child: _content()),
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -101,9 +143,9 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
       height: 54,
       child: Stack(
         children: [
-          const Center(
+          Center(
             child: Text(
-              '设置',
+              translate('Settings'),
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w600,
@@ -116,8 +158,9 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
             top: 9,
             child: IconButton(
               onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.close, size: 20,
-                  color: XiaTheme.textSecondary),
+              icon: Icon(Icons.close,
+                  size: 20, color: XiaTheme.textSecondary),
+              style: IconButton.styleFrom(hoverColor: XiaColors.hoverTint),
               visualDensity: VisualDensity.compact,
             ),
           ),
@@ -126,49 +169,42 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
     );
   }
 
-  Widget _tabBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (final tab in _tabs)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: _tabItem(tab),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _tabItem(_XiaTab tab) {
-    final selected = tab.key == _selected;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => setState(() => _selected = tab.key),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        width: 72,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? XiaTheme.accentSoft : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-        ),
+  Widget _sidebar() {
+    return Container(
+      width: 180,
+      color: XiaColors.surfaceAlt,
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+      child: Material(
+        type: MaterialType.transparency,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              selected ? tab.selectedIcon : tab.icon,
-              size: 22,
-              color: selected ? XiaTheme.accent : XiaTheme.textSecondary,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              tab.label,
-              style: TextStyle(
-                fontSize: 12,
-                color: selected ? XiaTheme.accent : XiaTheme.textSecondary,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            for (final item in _items) _navItem(item),
+            const Spacer(),
+            Divider(height: 18, color: XiaTheme.divider),
+            InkWell(
+              hoverColor: XiaColors.hoverTint,
+              borderRadius: BorderRadius.circular(10),
+              onTap: _openAdvanced,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(
+                  children: [
+                    Icon(Icons.open_in_new,
+                        size: 18, color: XiaTheme.textSecondary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        translate('Advanced settings'),
+                        style: TextStyle(
+                          color: XiaTheme.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -176,4 +212,460 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
       ),
     );
   }
+
+  Widget _navItem(_XiaNavItem item) {
+    final selected = item.value == _selected;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: InkWell(
+        hoverColor: XiaColors.hoverTint,
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(() => _selected = item.value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected
+                ? XiaTheme.accentSoft
+                : XiaTheme.accentSoft.withOpacity(0),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                item.icon,
+                size: 18,
+                color: selected ? XiaTheme.accent : XiaTheme.textSecondary,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                item.label,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: selected ? XiaTheme.accent : XiaTheme.textPrimary,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content() {
+    if (_selected is SettingsTabKey) {
+      return Center(
+        child: SizedBox(
+          width: 570,
+          child: _XiaSettingsTheme(
+            child: DesktopSettingContent(tabKey: _selected as SettingsTabKey),
+          ),
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: _selected == _XiaPane.account
+          ? const _XiaAccountPane()
+          : const _XiaAboutPane(),
+    );
+  }
+}
+
+/// Re-skins the stock setting panes with the Xia palette, without touching the
+/// shared widgets used by the classic desktop settings page.
+class _XiaSettingsTheme extends StatelessWidget {
+  const _XiaSettingsTheme({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    XiaColors.apply(context);
+    final base = Theme.of(context);
+    final extensions = [
+      for (final extension in base.extensions.values)
+        if (extension is ColorThemeExtension)
+          extension.copyWith(
+            border: XiaColors.border,
+            border2: XiaColors.border,
+            divider: XiaColors.divider,
+            highlight: XiaColors.hoverTint,
+          )
+        else
+          extension,
+    ];
+    return Theme(
+      data: base.copyWith(
+        visualDensity: VisualDensity.compact,
+        colorScheme: base.colorScheme.copyWith(
+          primary: XiaColors.primary,
+          surface: XiaColors.surface,
+          background: XiaColors.background,
+          onSurface: XiaColors.textPrimary,
+          outline: XiaColors.border,
+        ),
+        canvasColor: XiaColors.surface,
+        cardTheme: base.cardTheme.copyWith(
+          color: XiaColors.surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(XiaRadius.lg),
+            side: BorderSide(color: XiaColors.border),
+          ),
+        ),
+        textTheme: base.textTheme.apply(
+          bodyColor: XiaColors.textPrimary,
+          displayColor: XiaColors.textPrimary,
+        ),
+        iconTheme: IconThemeData(color: XiaColors.textSecondary),
+        dividerTheme: DividerThemeData(
+          color: XiaColors.divider,
+          thickness: 1,
+          space: 1,
+        ),
+        hoverColor: XiaColors.hoverTint,
+        highlightColor: XiaColors.hoverTint,
+        splashColor: Colors.transparent,
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            elevation: 0,
+            backgroundColor: XiaColors.primary,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 34),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(XiaRadius.sm),
+            ),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: XiaColors.textPrimary,
+            minimumSize: const Size(0, 34),
+            side: BorderSide(color: XiaColors.border),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(XiaRadius.sm),
+            ),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: XiaColors.primary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(XiaRadius.sm),
+            ),
+          ),
+        ),
+        radioTheme: base.radioTheme.copyWith(
+          fillColor: MaterialStateProperty.resolveWith(
+            (states) => states.contains(MaterialState.selected)
+                ? XiaColors.primary
+                : XiaColors.border,
+          ),
+          overlayColor: MaterialStateProperty.all(Colors.transparent),
+        ),
+        checkboxTheme: base.checkboxTheme.copyWith(
+          fillColor: MaterialStateProperty.resolveWith(
+            (states) => states.contains(MaterialState.selected)
+                ? XiaColors.primary
+                : Colors.transparent,
+          ),
+          checkColor: MaterialStateProperty.all(Colors.white),
+          side: BorderSide(color: XiaColors.border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(4),
+          ),
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        switchTheme: base.switchTheme.copyWith(
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          trackColor: MaterialStateProperty.resolveWith(
+            (states) => states.contains(MaterialState.selected)
+                ? XiaColors.primary
+                : XiaColors.divider,
+          ),
+          trackOutlineColor:
+              MaterialStateProperty.all(Colors.transparent),
+          thumbColor: MaterialStateProperty.resolveWith(
+            (states) => states.contains(MaterialState.selected)
+                ? Colors.white
+                : XiaColors.surface,
+          ),
+        ),
+        inputDecorationTheme: base.inputDecorationTheme.copyWith(
+          filled: true,
+          fillColor: XiaColors.background,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(XiaRadius.sm + 2),
+            borderSide: BorderSide(color: XiaColors.border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(XiaRadius.sm + 2),
+            borderSide: BorderSide(color: XiaColors.border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(XiaRadius.sm + 2),
+            borderSide: BorderSide(color: XiaColors.primary),
+          ),
+        ),
+        extensions: extensions,
+      ),
+      child: MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: const TextScaler.linear(0.9)),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _XiaAccountPane extends StatelessWidget {
+  const _XiaAccountPane();
+
+  @override
+  Widget build(BuildContext context) {
+    XiaColors.apply(context);
+    return Obx(() {
+      final loggedIn = gFFI.userModel.isLogin;
+      final name =
+          loggedIn ? gFFI.userModel.displayNameOrUserName : translate('Not signed in');
+      final userName = gFFI.userModel.userName.value;
+      final initial =
+          loggedIn && name.isNotEmpty ? name.substring(0, 1).toUpperCase() : '';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 26,
+                backgroundColor:
+                    loggedIn ? XiaColors.primarySoft : XiaColors.hover,
+                child: loggedIn
+                    ? Text(
+                        initial,
+                        style: const TextStyle(
+                          color: XiaColors.primary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      )
+                    : Icon(Icons.person_outline,
+                        color: XiaColors.textTertiary),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: XiaColors.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      loggedIn ? '@$userName' : translate('Sign in to sync account devices'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: XiaColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          if (!loggedIn) ...[
+            Text(
+              translate('After signing in, your computers and phones appear in the device list automatically; no manual ID entry needed.'),
+              style: TextStyle(
+                color: XiaColors.textSecondary,
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton(
+                onPressed: () async {
+                  final ok = await xiaLoginDialog(context);
+                  if (ok == true) {
+                    xiaToast(translate('Signed in'));
+                  }
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: XiaColors.primary,
+                  minimumSize: const Size(120, 40),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Text(translate('Login / Register')),
+              ),
+            ),
+          ] else
+            Row(
+              children: [
+                OutlinedButton(
+                  onPressed: () => xiaRefreshDevices(),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: XiaColors.textPrimary,
+                    side: BorderSide(color: XiaColors.border),
+                    minimumSize: const Size(104, 40),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(translate('Refresh devices')),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton(
+                  onPressed: () async {
+                    if (!await xiaConfirmLogout(context)) {
+                      return;
+                    }
+                    await gFFI.userModel.logOut();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: XiaColors.danger,
+                    side: const BorderSide(color: XiaColors.danger),
+                    minimumSize: const Size(104, 40),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(translate('Sign out')),
+                ),
+              ],
+            ),
+          const SizedBox(height: 24),
+          Divider(height: 1, color: XiaColors.divider),
+          const SizedBox(height: 16),
+          Text(
+            translate('Account data is stored on the self-hosted account server; local remote passwords are never uploaded.'),
+            style: TextStyle(
+              color: XiaColors.textTertiary,
+              fontSize: 12,
+              height: 1.5,
+            ),
+          ),
+        ],
+      );
+    });
+  }
+}
+
+class _XiaAboutPane extends StatelessWidget {
+  const _XiaAboutPane();
+
+  @override
+  Widget build(BuildContext context) {
+    XiaColors.apply(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: XiaColors.primarySoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.desktop_windows,
+                  color: XiaColors.primary, size: 26),
+            ),
+            const SizedBox(width: 14),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  translate('Xia Remote'),
+                  style: TextStyle(
+                    color: XiaColors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: 3),
+                Text(
+                  translate('Secure, smooth remote desktop'),
+                  style:
+                      TextStyle(color: XiaColors.textSecondary, fontSize: 12),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _row(translate('Version'), version),
+        _divider(),
+        _row(
+          translate('Local ID'),
+          gFFI.serverModel.serverId.text,
+          onTap: () {
+            Clipboard.setData(
+                ClipboardData(text: gFFI.serverModel.serverId.text));
+            xiaToast(translate('Copied'));
+          },
+        ),
+        _divider(),
+        _row(translate('Help and feedback'), '',
+            onTap: () => launchUrlString('https://rustdesk.com/docs/')),
+        _divider(),
+        _row(translate('Privacy policy'), '',
+            onTap: () => launchUrlString('https://rustdesk.com/privacy.html')),
+      ],
+    );
+  }
+
+  Widget _row(String label, String value, {VoidCallback? onTap}) {
+    return InkWell(
+      hoverColor: XiaColors.hoverTint,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                    color: XiaColors.textPrimary, fontSize: 14),
+              ),
+            ),
+            Text(
+              value,
+              style:
+                  TextStyle(color: XiaColors.textSecondary, fontSize: 13),
+            ),
+            if (onTap != null) ...[
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right,
+                  size: 18, color: XiaColors.textTertiary),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _divider() =>
+      Divider(height: 1, thickness: 1, color: XiaColors.divider);
 }

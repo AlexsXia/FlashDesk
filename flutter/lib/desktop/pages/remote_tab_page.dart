@@ -21,6 +21,8 @@ import 'package:get/get.dart';
 import 'package:bot_toast/bot_toast.dart';
 
 import '../../common/widgets/dialog.dart';
+import '../../custom_ui/desktop/xia_remote_tab_bar.dart';
+import '../../custom_ui/widgets/xia_exit_confirm.dart';
 import '../../models/platform_model.dart';
 
 class _MenuTheme {
@@ -135,6 +137,10 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
       backgroundColor: Theme.of(context).colorScheme.background,
       body: DesktopTab(
         controller: tabController,
+        barBuilder: bind.mainGetLocalOption(key: 'custom-ui') != 'N'
+            ? () => XiaRemoteTabBar(controller: tabController)
+            : null,
+        barHeight: 44,
         onWindowCloseButton: handleWindowCloseButton,
         tail: Row(
           mainAxisSize: MainAxisSize.min,
@@ -392,6 +398,15 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
 
   Future<bool> handleWindowCloseButton() async {
     final connLength = tabController.length;
+    if (connLength > 0 &&
+        bind.mainGetLocalOption(key: 'custom-ui') != 'N') {
+      if (xiaWindowExitConfirmed) {
+        xiaWindowExitConfirmed = false;
+      } else if (!await xiaConfirmDisconnect(context,
+          tabCount: connLength)) {
+        return false;
+      }
+    }
     if (connLength == 1) {
       if (await desktopTryShowTabAuditDialogCloseCancelled(
         id: tabController.state.value.tabs[0].key,

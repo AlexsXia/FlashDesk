@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -289,6 +290,20 @@ class _XiaSettingsPageState extends State<XiaSettingsPage> {
     );
   }
 
+  Future<void> _showAbout() async {
+    final version = await bind.mainGetVersion();
+    if (!mounted) return;
+    await showXiaDialog<void>(
+      context,
+      title: bind.mainGetAppNameSync(),
+      message: translate('Version {$version}'),
+      actions: [
+        xiaDialogFilledButton(
+            translate('Close'), () => Navigator.of(context).pop()),
+      ],
+    );
+  }
+
   void _openAdvancedSettings() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -406,6 +421,18 @@ class _XiaSettingsPageState extends State<XiaSettingsPage> {
               ),
               _divider(),
               _navRow(
+                icon: Icons.system_update_alt,
+                title: translate('Check for updates'),
+                onTap: checkUpdate,
+              ),
+              _divider(),
+              _navRow(
+                icon: Icons.info_outline,
+                title: translate('About'),
+                onTap: () => unawaited(_showAbout()),
+              ),
+              _divider(),
+              _navRow(
                 icon: Icons.help_outline,
                 title: translate('Help and feedback'),
                 onTap: () =>
@@ -494,7 +521,8 @@ class _XiaSettingsPageState extends State<XiaSettingsPage> {
         style: TextStyle(
           color: _muted,
           fontSize: 13,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
         ),
       ),
     );

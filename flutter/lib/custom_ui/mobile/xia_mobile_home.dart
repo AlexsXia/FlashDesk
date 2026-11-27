@@ -26,7 +26,7 @@ import 'xia_device_detail_page.dart';
 import 'xia_mobile_login_page.dart';
 import 'xia_settings_page.dart';
 
-/// Xia 远程风格的 iOS 首页：我的设备 / 远程协助 / 我的。
+/// Xia 远程风格的移动端首页：我的设备 / 远程协助 / 我的。
 class XiaMobileHome extends StatefulWidget {
   const XiaMobileHome({super.key});
 
@@ -44,6 +44,8 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
   Timer? _abTimer;
   bool _onlineCollapsed = false;
   bool _offlineCollapsed = false;
+  bool _favoritesCollapsed = false;
+  bool _showAssistPassword = false;
   final Map<Peers, VoidCallback> _peersListeners = {};
   final _assistId = TextEditingController();
   final _searchController = TextEditingController();
@@ -122,6 +124,23 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
   }
 
   List<Peer> _accountPeers() => _connectable(gFFI.abModel.currentAbPeers);
+
+  List<Peer> _favoritePeers() => _connectable(gFFI.favoritePeersModel.peers);
+
+  bool _isFavorite(String id) =>
+      gFFI.favoritePeersModel.peers.any((peer) => peer.id == id);
+
+  Future<void> _toggleFavorite(Peer peer) async {
+    final favs = (await bind.mainGetFav()).toList();
+    if (favs.remove(peer.id)) {
+      await bind.mainStoreFav(favs: favs);
+    } else {
+      favs.add(peer.id);
+      await bind.mainStoreFav(favs: favs);
+    }
+    bind.mainLoadFavPeers();
+    if (mounted) setState(() {});
+  }
 
   List<Peer> _allPeers() {
     final result = <Peer>[];
@@ -220,50 +239,83 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
   @override
   Widget build(BuildContext context) {
     XiaColors.apply(context);
-    return Scaffold(
-      backgroundColor: _bg,
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          _buildDevicesTab(),
-          _buildAssistTab(),
-          _buildMeTab(),
-        ],
-      ),
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          color: XiaColors.surface,
-          border: Border(top: BorderSide(color: _hairline, width: 0.5)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: BottomNavigationBar(
-            currentIndex: _tab,
-            onTap: (index) => setState(() => _tab = index),
-            type: BottomNavigationBarType.fixed,
-            backgroundColor: XiaColors.surface,
-            elevation: 0,
-            selectedItemColor: XiaTheme.accent,
-            unselectedItemColor: _muted,
-            selectedFontSize: 12,
-            unselectedFontSize: 12,
-            items: [
-              BottomNavigationBarItem(
-                icon: Icon(Icons.devices_outlined),
-                activeIcon: Icon(Icons.devices),
-                label: translate('My devices'),
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.screen_share_outlined),
-                activeIcon: Icon(Icons.screen_share),
-                label: translate('Remote assistance'),
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.person_outline),
-                activeIcon: Icon(Icons.person),
-                label: translate('Me'),
-              ),
+    final overlay = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness:
+          XiaColors.isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness:
+          XiaColors.isDark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: XiaColors.surface,
+      systemNavigationBarIconBrightness:
+          XiaColors.isDark ? Brightness.light : Brightness.dark,
+    );
+    return WillPopScope(
+      onWillPop: () async {
+        if (_tab != 0) {
+          setState(() => _tab = 0);
+          return false;
+        }
+        if (_searching) {
+          setState(() {
+            _searching = false;
+            _searchController.clear();
+          });
+          return false;
+        }
+        return true;
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlay,
+        child: Scaffold(
+          backgroundColor: _bg,
+          body: IndexedStack(
+            index: _tab,
+            children: [
+              _buildDevicesTab(),
+              _buildAssistTab(),
+              _buildMeTab(),
             ],
+          ),
+          bottomNavigationBar: DecoratedBox(
+            decoration: BoxDecoration(
+              color: XiaColors.surface,
+              border: Border(top: BorderSide(color: _hairline, width: 0.5)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: BottomNavigationBar(
+                currentIndex: _tab,
+                onTap: (index) => setState(() => _tab = index),
+                type: BottomNavigationBarType.fixed,
+                backgroundColor: XiaColors.surface,
+                elevation: 0,
+                selectedItemColor: XiaTheme.accent,
+                unselectedItemColor: _muted,
+                selectedFontSize: 12,
+                unselectedFontSize: 12,
+                selectedLabelStyle: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w600),
+                unselectedLabelStyle: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w500),
+                items: [
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.devices_outlined),
+                    activeIcon: Icon(Icons.devices),
+                    label: translate('My devices'),
+                  ),
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.screen_share_outlined),
+                    activeIcon: Icon(Icons.screen_share),
+                    label: translate('Remote assistance'),
+                  ),
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.person_outline),
+                    activeIcon: Icon(Icons.person),
+                    label: translate('Me'),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -282,19 +334,56 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
           children: [
             Row(
               children: [
-                Text(
-                  translate('Controllable devices'),
-                  style: TextStyle(
-                    color: XiaTheme.textPrimary,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Text(
+                    translate('Controllable devices'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: XiaTheme.textPrimary,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 _AllDevicesPill(onTap: _showAllDevices),
+                Obx(() {
+                  final hasAlert = !gFFI.userModel.isLogin;
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: translate('Notifications'),
+                        onPressed: _showNotifications,
+                        icon: Icon(
+                          Icons.notifications_none_rounded,
+                          size: 22,
+                          color: XiaTheme.textPrimary,
+                        ),
+                      ),
+                      if (hasAlert)
+                        Positioned(
+                          right: 9,
+                          top: 9,
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: const BoxDecoration(
+                              color: XiaColors.danger,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                }),
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  tooltip: _searching ? translate('Close search') : translate('Search devices'),
+                  tooltip: _searching
+                      ? translate('Close search')
+                      : translate('Search devices'),
                   onPressed: () => setState(() {
                     _searching = !_searching;
                     if (!_searching) _searchController.clear();
@@ -302,16 +391,6 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
                   icon: Icon(
                     _searching ? Icons.close_rounded : Icons.search,
                     size: 21,
-                    color: XiaTheme.textPrimary,
-                  ),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  tooltip: translate('Add device'),
-                  onPressed: () => unawaited(_showAddDevice()),
-                  icon: Icon(
-                    Icons.add_rounded,
-                    size: 23,
                     color: XiaTheme.textPrimary,
                   ),
                 ),
@@ -327,19 +406,31 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
                   onChanged: (_) => setState(() {}),
                 ),
               ),
+            if (!_searching) ...[
+              const SizedBox(height: 16),
+              _quickToolsCard(),
+            ],
             const SizedBox(height: 18),
             Obx(() {
               final query = _searchController.text.trim().toLowerCase();
+              final favorites = _favoritePeers();
+              final favoriteIds = favorites.map((p) => p.id).toSet();
               final account = _accountPeers();
-              final recent = _recentOnly(account);
+              final recent = _recentOnly(account)
+                  .where((peer) => !favoriteIds.contains(peer.id))
+                  .toList();
               bool matches(Peer peer) =>
                   query.isEmpty ||
                   xiaPeerName(peer).toLowerCase().contains(query) ||
                   peer.id.toLowerCase().contains(query);
               if (query.isNotEmpty) {
-                final results = <Peer>[...account, ...recent]
-                    .where(matches)
-                    .toList();
+                final results = <Peer>[];
+                final seen = <String>{};
+                for (final peer in [...favorites, ...account, ...recent]) {
+                  if (seen.add(peer.id) && matches(peer)) {
+                    results.add(peer);
+                  }
+                }
                 if (results.isEmpty) {
                   return XiaEmptyState(
                     icon: Icons.search_off_rounded,
@@ -356,14 +447,30 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
                   ],
                 );
               }
-              final online = account.where((p) => p.online).toList();
-              final offline = account.where((p) => !p.online).toList();
+              final online = account
+                  .where((p) => p.online && !favoriteIds.contains(p.id))
+                  .toList();
+              final offline = account
+                  .where((p) => !p.online && !favoriteIds.contains(p.id))
+                  .toList();
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (!gFFI.userModel.isLogin) _loginPrompt(),
                   if (gFFI.userModel.isLogin && account.isEmpty)
                     _accountEmptyOrStatus(),
+                  if (favorites.isNotEmpty) ...[
+                    _SectionHeader(
+                      title: translate('Favorite devices'),
+                      collapsed: _favoritesCollapsed,
+                      onTap: () => setState(
+                          () => _favoritesCollapsed = !_favoritesCollapsed),
+                    ),
+                    const SizedBox(height: 10),
+                    if (!_favoritesCollapsed)
+                      ...favorites.map((peer) => _deviceCard(peer)),
+                    const SizedBox(height: 10),
+                  ],
                   if (online.isNotEmpty) ...[
                     _SectionHeader(
                       title: translate('Online devices: {${online.length}}'),
@@ -407,8 +514,222 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
       title,
       style: TextStyle(
         color: XiaColors.textSecondary,
-        fontSize: 15,
-        fontWeight: FontWeight.w500,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.2,
+      ),
+    );
+  }
+
+  Widget _quickToolsCard() {
+    return XiaCard(
+      bordered: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(XiaRadius.lg),
+        child: Row(
+          children: [
+            _toolTile(
+              Icons.add_rounded,
+              translate('Add device'),
+              () => unawaited(_showAddDevice()),
+            ),
+            _toolDivider(),
+            _toolTile(
+              Icons.swap_horiz,
+              translate('File transfer'),
+              () => unawaited(_showAddDevice(isFileTransfer: true)),
+            ),
+            _toolDivider(),
+            _toolTile(
+              Icons.support_agent,
+              translate('Remote assistance'),
+              () => setState(() => _tab = 1),
+            ),
+            _toolDivider(),
+            _toolTile(
+              Icons.help_outline_rounded,
+              translate('Help and feedback'),
+              _openHelp,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _toolTile(IconData icon, String label, VoidCallback onTap) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 2),
+          child: Column(
+            children: [
+              Icon(icon, size: 23, color: XiaColors.primary),
+              const SizedBox(height: 7),
+              Text(
+                label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: XiaColors.textPrimary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  height: 1.25,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _toolDivider() {
+    return Container(width: 0.5, height: 42, color: XiaColors.divider);
+  }
+
+  void _showNotifications() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: XiaColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        XiaColors.apply(sheetContext);
+        final rows = <Widget>[];
+        if (!gFFI.userModel.isLogin) {
+          rows.add(_notificationTile(
+            icon: Icons.person_outline,
+            title: translate('Not signed in'),
+            message: translate(
+                'Sign in to sync your account devices automatically; no manual ID entry needed.'),
+            actionLabel: translate('Login'),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(_openLogin());
+            },
+          ));
+        }
+        if (isAndroid && !bind.isOutgoingOnly() && !gFFI.serverModel.isStart) {
+          rows.add(_notificationTile(
+            icon: Icons.shield_outlined,
+            title: translate('Block remote assistance'),
+            message: translate(
+                'When off, other devices cannot connect to this device'),
+            actionLabel: translate('Settings'),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              _openSettings();
+            },
+          ));
+        }
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  translate('Notifications'),
+                  style: TextStyle(
+                    color: XiaTheme.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (rows.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    child: Text(
+                      translate(
+                          'System permissions, the service, and your account are all in order.'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: _muted, fontSize: 13, height: 1.5),
+                    ),
+                  )
+                else
+                  ...rows,
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 44,
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: XiaTheme.accent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(translate('Close')),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _notificationTile({
+    required IconData icon,
+    required String title,
+    required String message,
+    required String actionLabel,
+    required VoidCallback onTap,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+      decoration: BoxDecoration(
+        color: XiaColors.background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: XiaColors.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: XiaColors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  message,
+                  style: TextStyle(
+                    color: XiaColors.textSecondary,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              foregroundColor: XiaColors.primary,
+              minimumSize: const Size(48, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(actionLabel, style: const TextStyle(fontSize: 13)),
+          ),
+        ],
       ),
     );
   }
@@ -489,11 +810,11 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
     );
   }
 
-  Future<void> _showAddDevice() async {
+  Future<void> _showAddDevice({bool isFileTransfer = false}) async {
     final controller = TextEditingController();
     final ok = await showXiaDialog<bool>(
       context,
-      title: translate('Add device'),
+      title: translate(isFileTransfer ? 'File transfer' : 'Add device'),
       message: translate("Enter the other device's ID. It will appear in recent connections after connecting."),
       content: XiaTextField(
         controller: controller,
@@ -514,7 +835,78 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
       xiaToast(translate('Please enter a device ID'));
       return;
     }
-    await connect(context, id);
+    await connect(context, id, isFileTransfer: isFileTransfer);
+  }
+
+  Future<void> _showLocalInfo() async {
+    await showXiaDialog<void>(
+      context,
+      title: translate('Local device info'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            translate('ID'),
+            style: TextStyle(color: XiaColors.textSecondary, fontSize: 12),
+          ),
+          const SizedBox(height: 4),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: gFFI.serverModel.serverId,
+            builder: (context, value, child) {
+              return SelectableText(
+                value.text,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1,
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 14),
+          Text(
+            translate('One-time Password'),
+            style: TextStyle(color: XiaColors.textSecondary, fontSize: 12),
+          ),
+          const SizedBox(height: 4),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: gFFI.serverModel.serverPasswd,
+            builder: (context, value, child) {
+              return SelectableText(
+                value.text,
+                style: const TextStyle(fontSize: 16, letterSpacing: 1),
+              );
+            },
+          ),
+        ],
+      ),
+      actions: [
+        xiaDialogTextButton(translate('Copy ID'), _copyLocalId),
+        xiaDialogFilledButton(
+            translate('Close'), () => Navigator.of(context).pop()),
+      ],
+    );
+  }
+
+  void _copyLocalId() {
+    Clipboard.setData(
+        ClipboardData(text: gFFI.serverModel.serverId.text));
+    xiaToast(translate('ID copied'));
+  }
+
+  Future<void> _showAbout() async {
+    final version = await bind.mainGetVersion();
+    if (!mounted) return;
+    await showXiaDialog<void>(
+      context,
+      title: bind.mainGetAppNameSync(),
+      message: translate('Version {$version}'),
+      actions: [
+        xiaDialogFilledButton(
+            translate('Close'), () => Navigator.of(context).pop()),
+      ],
+    );
   }
 
   Widget _loginPrompt() {
@@ -800,6 +1192,9 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
                     iconButtonSize: 40,
                     onSelected: (value) {
                       switch (value) {
+                        case 'favorite':
+                          unawaited(_toggleFavorite(peer));
+                          break;
                         case 'detail':
                           _openDetail(peer);
                           break;
@@ -813,6 +1208,15 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
                       }
                     },
                     entriesBuilder: (context) => [
+                      XiaMenuItem(
+                        value: 'favorite',
+                        label: translate(_isFavorite(peer.id)
+                            ? 'Remove from Favorites'
+                            : 'Add to Favorites'),
+                        icon: _isFavorite(peer.id)
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                      ),
                       XiaMenuItem(
                         value: 'detail',
                         label: translate('Details'),
@@ -904,7 +1308,8 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
         style: TextStyle(
           color: XiaColors.textSecondary,
           fontSize: 13,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
         ),
       ),
     );
@@ -1104,6 +1509,128 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
 
   // ---------------------------------- 协助 ----------------------------------
 
+  Widget _thisDeviceCard() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
+      decoration: BoxDecoration(
+        color: XiaColors.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            translate('This device'),
+            style: TextStyle(
+              color: XiaTheme.textPrimary,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            translate('This device ID'),
+            style: TextStyle(color: _muted, fontSize: 12),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: gFFI.serverModel.serverId,
+                  builder: (context, value, child) {
+                    return SelectableText(
+                      value.text,
+                      style: TextStyle(
+                        color: XiaTheme.textPrimary,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1,
+                      ),
+                    );
+                  },
+                ),
+              ),
+              IconButton(
+                tooltip: translate('Copy ID'),
+                onPressed: _copyLocalId,
+                icon: Icon(
+                  Icons.copy_rounded,
+                  size: 20,
+                  color: XiaTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            translate('One-time Password'),
+            style: TextStyle(color: _muted, fontSize: 12),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: gFFI.serverModel.serverPasswd,
+                  builder: (context, value, child) {
+                    return Text(
+                      _showAssistPassword ? value.text : '••••••••',
+                      style: TextStyle(
+                        color: XiaTheme.textPrimary,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.5,
+                      ),
+                    );
+                  },
+                ),
+              ),
+              IconButton(
+                onPressed: () => setState(
+                    () => _showAssistPassword = !_showAssistPassword),
+                icon: Icon(
+                  _showAssistPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                  color: XiaTheme.textSecondary,
+                ),
+              ),
+              IconButton(
+                tooltip: translate('Refresh now'),
+                onPressed: () => unawaited(bind.mainUpdateTemporaryPassword()),
+                icon: Icon(
+                  Icons.refresh_rounded,
+                  size: 20,
+                  color: XiaTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: XiaPillButton(
+              label: translate('Copy and share'),
+              icon: Icons.ios_share,
+              filled: false,
+              height: 42,
+              onPressed: _copyAssist,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _copyAssist() {
+    final id = gFFI.serverModel.serverId.text;
+    final password = gFFI.serverModel.serverPasswd.text;
+    Clipboard.setData(ClipboardData(text: '$id $password'));
+    xiaToast(translate('Copied'));
+  }
+
   Widget _buildAssistTab() {
     final canConnect = _assistId.text.replaceAll(' ', '').isNotEmpty;
     return SafeArea(
@@ -1115,11 +1642,15 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
             translate('Remote assistance'),
             style: TextStyle(
               color: XiaTheme.textPrimary,
-              fontSize: 28,
+              fontSize: 26,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 22),
+          if (isAndroid && !bind.isOutgoingOnly()) ...[
+            _thisDeviceCard(),
+            const SizedBox(height: 14),
+          ],
           Container(
             padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
             decoration: BoxDecoration(
@@ -1189,8 +1720,8 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
                   ),
                   decoration: InputDecoration(
                     hintText: translate('Please enter a device ID'),
-                    hintStyle: const TextStyle(
-                      color: Color(0xFF9AA0AA),
+                    hintStyle: TextStyle(
+                      color: XiaColors.textTertiary,
                       fontSize: 16,
                       fontWeight: FontWeight.normal,
                     ),
@@ -1346,6 +1877,18 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
                 _menuDivider(),
                 _menuRow(Icons.mail_outline, translate('Messages'),
                     () => _pushSimplePage(translate('Messages'), Icons.mail_outline, translate('No messages'))),
+                _menuDivider(),
+                _menuRow(Icons.notifications_none_rounded,
+                    translate('Notifications'), _showNotifications),
+                _menuDivider(),
+                _menuRow(Icons.computer_outlined,
+                    translate('Local device info'), () => unawaited(_showLocalInfo())),
+                _menuDivider(),
+                _menuRow(Icons.system_update_alt,
+                    translate('Check for updates'), checkUpdate),
+                _menuDivider(),
+                _menuRow(Icons.info_outline, translate('About'),
+                    () => unawaited(_showAbout())),
                 _menuDivider(),
                 _menuRow(Icons.help_outline, translate('Help and feedback'), _openHelp),
                 _menuDivider(),
@@ -1576,14 +2119,15 @@ class _SectionHeader extends StatelessWidget {
               title,
               style: TextStyle(
                 color: XiaColors.textSecondary,
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
               ),
             ),
             const SizedBox(width: 4),
             Icon(
               collapsed ? Icons.expand_more : Icons.expand_less,
-              size: 19,
+              size: 18,
               color: XiaColors.textSecondary,
             ),
           ],

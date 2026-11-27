@@ -62,7 +62,7 @@ class HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    if (isIOS &&
+    if ((isIOS || isAndroid) &&
         !bind.isIncomingOnly() &&
         bind.mainGetLocalOption(key: 'custom-ui') != 'N') {
       return const XiaMobileHome();

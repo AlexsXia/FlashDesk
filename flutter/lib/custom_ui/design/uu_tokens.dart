@@ -17,9 +17,9 @@ class UuColors {
     _dark = Theme.of(context).brightness == Brightness.dark;
   }
 
-  static const primary = Color(0xFF2563EB);
-  static const primaryDeep = Color(0xFF1D4FD8);
-  static const success = Color(0xFF22C55E);
+  static const primary = Color(0xFF2F6BFF);
+  static const primaryDeep = Color(0xFF2457D6);
+  static const success = Color(0xFF12B76A);
   static const warning = Color(0xFFF59E0B);
   static const danger = Color(0xFFEF4444);
 
@@ -27,35 +27,34 @@ class UuColors {
   static const warningInk = Color(0xFFD97706);
 
   static Color get primarySoft =>
-      _dark ? const Color(0xFF20345C) : const Color(0xFFD7E3FF);
+      _dark ? const Color(0xFF1D2E52) : const Color(0xFFEAF0FF);
 
   /// Brand-blue wash for interactive hover states; one hue everywhere so a
   /// hovered row never reads as a different grey from its neighbours.
   static Color get hoverTint => primarySoft;
 
   static Color get textPrimary =>
-      _dark ? const Color(0xFFF2F4F8) : const Color(0xFF161A22);
+      _dark ? const Color(0xFFF2F5FA) : const Color(0xFF18212B);
   static Color get textSecondary =>
-      _dark ? const Color(0xFFA3AAB8) : const Color(0xFF7B8291);
+      _dark ? const Color(0xFFA6AEBB) : const Color(0xFF68737F);
   static Color get textTertiary =>
-      _dark ? const Color(0xFF717A8A) : const Color(0xFF9CA3AF);
+      _dark ? const Color(0xFF737C8C) : const Color(0xFF8A94A0);
 
   static Color get background =>
-      _dark ? const Color(0xFF131418) : const Color(0xFFF3F5FA);
-  static Color get surface =>
-      _dark ? const Color(0xFF1C1E24) : Colors.white;
+      _dark ? const Color(0xFF101216) : const Color(0xFFF4F7FB);
+  static Color get surface => _dark ? const Color(0xFF1A1D23) : Colors.white;
   static Color get surfaceAlt =>
-      _dark ? const Color(0xFF17191E) : const Color(0xFFF8F9FB);
+      _dark ? const Color(0xFF15181D) : const Color(0xFFF8FAFD);
   static Color get divider =>
-      _dark ? const Color(0xFF2A2D35) : const Color(0xFFEDF0F5);
+      _dark ? const Color(0xFF292D35) : const Color(0xFFEDF1F6);
   static Color get border =>
-      _dark ? const Color(0xFF343842) : const Color(0xFFE5E7EB);
+      _dark ? const Color(0xFF343943) : const Color(0xFFE6EBF2);
   static Color get hover =>
-      _dark ? const Color(0xFF262A32) : const Color(0xFFF3F4F6);
+      _dark ? const Color(0xFF23272F) : const Color(0xFFF7F9FC);
   static Color get hoverStrong =>
-      _dark ? const Color(0xFF2D323C) : const Color(0xFFE9ECF2);
+      _dark ? const Color(0xFF2B303A) : const Color(0xFFEEF3F9);
   static Color get offline =>
-      _dark ? const Color(0xFF596273) : const Color(0xFFBFC5D0);
+      _dark ? const Color(0xFF596273) : const Color(0xFFC3CAD4);
   static Color get warningSoft =>
       _dark ? const Color(0xFF2E2413) : const Color(0xFFFFF7E6);
   static Color get warningBorder =>
@@ -72,7 +71,7 @@ class UuColors {
   static const sessionText = Color(0xFFF2F2F7);
   static const sessionTextSecondary = Color(0xFFB4B4BA);
   static const sessionMuted = Color(0xFF9A9AA2);
-  static const sessionPrimary = Color(0xFF3B6BF6);
+  static const sessionPrimary = Color(0xFF2F6BFF);
   static const sessionHover = Color(0xFF232327);
   static const sessionHoverTint = Color(0xFF223052);
   static const sessionMenu = Color(0xFF1C1C1E);
@@ -107,8 +106,8 @@ class UuRadius {
 
   static const sm = 8.0;
   static const md = 12.0;
-  static const lg = 16.0;
+  static const lg = 14.0;
+  static const hero = 18.0;
   static const xl = 20.0;
   static const pill = 999.0;
 }
-

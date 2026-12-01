@@ -4,7 +4,8 @@ import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
-import 'package:flutter_hbb/common/widgets/toolbar.dart' show togglePrivacyModeTime;
+import 'package:flutter_hbb/common/widgets/toolbar.dart'
+    show togglePrivacyModeTime;
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
@@ -17,6 +18,7 @@ import 'package:get/get.dart';
 
 import '../design/uu_tokens.dart';
 import '../uu_defaults.dart';
+import '../uu_wallpaper.dart';
 import '../widgets/uu_exit_confirm.dart';
 import '../widgets/uu_menu.dart';
 import '../widgets/uu_platform_icon.dart';
@@ -55,60 +57,201 @@ class _UuRemoteTabBarState extends State<UuRemoteTabBar> {
   @override
   Widget build(BuildContext context) {
     UuColors.apply(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onPanStart: (_) =>
-          WindowController.fromWindowId(kWindowId!).startDragging(),
-      onDoubleTap: isMacOS || kUseCompatibleUiMode
-          ? null
-          : () => toggleMaximize(false)
-              .then((value) => stateGlobal.setMaximized(value)),
-      child: Container(
-        color: UuColors.sessionBar,
-        child: Obx(() {
-          final state = controller.state.value;
-          if (state.tabs.isEmpty) {
-            return const SizedBox.shrink();
-          }
-          final selected = state.selected < state.tabs.length
-              ? state.tabs[state.selected]
-              : state.tabs.first;
-          final selectedPage = _pageOf(selected);
-          return Row(
-            children: [
-              if (isMacOS) const SizedBox(width: 78) else const SizedBox(width: 4),
-              Expanded(
-                child: Row(
-                  children: [
+    return Obx(() {
+      final state = controller.state.value;
+      if (state.tabs.isEmpty || stateGlobal.showTabBar.isFalse) {
+        return const SizedBox.shrink();
+      }
+      final selected = state.selected < state.tabs.length
+          ? state.tabs[state.selected]
+          : state.tabs.first;
+      final selectedPage = _pageOf(selected);
+      final multi = state.tabs.length > 1;
+      return Padding(
+        padding: const EdgeInsets.only(top: 8, left: 12, right: 12),
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: (_) =>
+                WindowController.fromWindowId(kWindowId!).startDragging(),
+            onDoubleTap: isMacOS || kUseCompatibleUiMode
+                ? null
+                : () => toggleMaximize(false)
+                    .then((value) => stateGlobal.setMaximized(value)),
+            child: Container(
+              height: 46,
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              decoration: BoxDecoration(
+                color: UuColors.surface.withOpacity(0.96),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: UuColors.border),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x2E10181E),
+                    blurRadius: 24,
+                    offset: Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (multi) ...[
                     for (final tab in state.tabs)
                       Flexible(child: _tabChip(tab, tab.key == selected.key)),
-                    _iconButton(
-                      Icons.add,
-                      translate('New Connection'),
-                      _addSession,
+                    if (selectedPage != null)
+                      UuQualityPill(ffi: selectedPage.ffi, light: true),
+                  ] else if (selectedPage != null)
+                    _peerHeader(selected, selectedPage),
+                  _divider(),
+                  _iconButton(
+                    Icons.add,
+                    translate('New Connection'),
+                    _addSession,
+                  ),
+                  if (selectedPage != null) ...[
+                    UuControlMenu(
+                      key: ValueKey(selectedPage.ffi.sessionId),
+                      page: selectedPage,
+                      compact: true,
+                      onExit: () =>
+                          WindowController.fromWindowId(kWindowId!).close(),
                     ),
+                    if (!multi)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: _disconnectButton(selected),
+                      ),
                   ],
+                  if (!isMacOS && !kUseCompatibleUiMode)
+                    UuWindowControls(
+                      isMainWindow: false,
+                      iconColor: UuColors.textSecondary,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _divider() {
+    return Container(
+      width: 1,
+      height: 20,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      color: UuColors.divider,
+    );
+  }
+
+  Widget _peerHeader(TabInfo tab, RemotePage page) {
+    final label = _tabLabel(tab);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(7),
+          child: SizedBox(
+            width: 26,
+            height: 26,
+            child: UuWallpaperLayer(
+              peerId: tab.key,
+              fallback: ColoredBox(
+                color: UuColors.primarySoft,
+                child: Icon(
+                  UuPeerPlatformIcon.iconFor(page.ffi.ffiModel.pi.platform),
+                  size: 15,
+                  color: UuColors.primary,
                 ),
               ),
-              if (selectedPage != null) ...[
-                UuQualityPill(ffi: selectedPage.ffi),
-                UuControlMenu(
-                  key: ValueKey(selectedPage.ffi.sessionId),
-                  page: selectedPage,
-                  onExit: () =>
-                      WindowController.fromWindowId(kWindowId!).close(),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: UuColors.textPrimary,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 1),
+            UuQualityPill(
+              ffi: page.ffi,
+              height: 20,
+              margin: EdgeInsets.zero,
+              light: true,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _disconnectButton(TabInfo tab) {
+    return Tooltip(
+      message: translate('Exit session'),
+      waitDuration: const Duration(milliseconds: 600),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => _confirmExit(tab),
+          borderRadius: BorderRadius.circular(8),
+          hoverColor: UuColors.danger.withOpacity(0.06),
+          child: Container(
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: UuColors.danger.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.power_settings_new,
+                    size: 14, color: UuColors.danger),
+                const SizedBox(width: 5),
+                Text(
+                  translate('Disconnect'),
+                  style: const TextStyle(
+                    color: UuColors.danger,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
-              if (!isMacOS && !kUseCompatibleUiMode)
-                UuWindowControls(
-                  isMainWindow: false,
-                  iconColor: Colors.white70,
-                ),
-            ],
-          );
-        }),
+            ),
+          ),
+        ),
       ),
     );
+  }
+
+  Future<void> _confirmExit(TabInfo tab) async {
+    final ok = await uuConfirmDisconnect(
+      context,
+      peerName: _tabLabel(tab),
+      tabCount: controller.length,
+    );
+    if (!ok || !mounted) {
+      return;
+    }
+    uuWindowExitConfirmed = true;
+    WindowController.fromWindowId(kWindowId!).close();
   }
 
   Widget _tabChip(TabInfo tab, bool selected) {
@@ -133,11 +276,11 @@ class _UuRemoteTabBarState extends State<UuRemoteTabBar> {
             padding: const EdgeInsets.only(left: 10, right: 6),
             decoration: BoxDecoration(
               color: selected
-                  ? UuColors.sessionSheet
+                  ? UuColors.primarySoft
                   : hovered
-                      ? UuColors.sessionHoverTint
+                      ? UuColors.hoverTint
                       : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -146,8 +289,7 @@ class _UuRemoteTabBarState extends State<UuRemoteTabBar> {
                   UuPeerPlatformIcon.iconFor(
                       page?.ffi.ffiModel.pi.platform ?? ''),
                   size: 14,
-                  color:
-                      selected ? UuColors.sessionText : UuColors.sessionMuted,
+                  color: selected ? UuColors.primary : UuColors.textSecondary,
                 ),
                 const SizedBox(width: 6),
                 Flexible(
@@ -157,8 +299,8 @@ class _UuRemoteTabBarState extends State<UuRemoteTabBar> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: selected
-                          ? UuColors.sessionText
-                          : UuColors.sessionMuted,
+                          ? UuColors.textPrimary
+                          : UuColors.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -179,14 +321,14 @@ class _UuRemoteTabBarState extends State<UuRemoteTabBar> {
                           controller.closeBy(tab.key);
                         }
                       },
-                      hoverColor: UuColors.sessionHoverTint,
+                      hoverColor: UuColors.hoverTint,
                       borderRadius: BorderRadius.circular(4),
                       child: Padding(
                         padding: const EdgeInsets.all(3),
                         child: Icon(
                           Icons.close,
                           size: 12,
-                          color: selected ? UuColors.sessionMuted : const Color(0xFF6E6E76),
+                          color: UuColors.textTertiary,
                         ),
                       ),
                     ),
@@ -207,12 +349,12 @@ class _UuRemoteTabBarState extends State<UuRemoteTabBar> {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
-          hoverColor: UuColors.sessionHoverTint,
+          hoverColor: UuColors.hoverTint,
           borderRadius: BorderRadius.circular(6),
           child: SizedBox(
             width: 30,
             height: 30,
-            child: Icon(icon, size: 16, color: UuColors.sessionMuted),
+            child: Icon(icon, size: 16, color: UuColors.textSecondary),
           ),
         ),
       ),
@@ -226,10 +368,14 @@ class UuControlMenu extends StatefulWidget {
     super.key,
     required this.page,
     required this.onExit,
+    this.compact = false,
   });
 
   final RemotePage page;
   final VoidCallback onExit;
+
+  /// Renders as a compact icon button for the floating session toolbar.
+  final bool compact;
 
   @override
   State<UuControlMenu> createState() => _UuControlMenuState();
@@ -331,8 +477,7 @@ class _UuControlMenuState extends State<UuControlMenu> {
   }
 
   Future<void> _confirmExit() async {
-    final alias =
-        bind.mainGetPeerOptionSync(id: widget.page.id, key: 'alias');
+    final alias = bind.mainGetPeerOptionSync(id: widget.page.id, key: 'alias');
     final ok = await uuConfirmDisconnect(
       context,
       peerName: alias.isNotEmpty ? alias : widget.page.id,
@@ -358,8 +503,7 @@ class _UuControlMenuState extends State<UuControlMenu> {
       return translate('All screens · {${pi.displays.length}} displays');
     }
     final index = pi.currentDisplay >= 0 ? pi.currentDisplay : 0;
-    final display =
-        index < pi.displays.length ? pi.displays[index] : null;
+    final display = index < pi.displays.length ? pi.displays[index] : null;
     final resolution = display == null || display.width <= 0
         ? ''
         : ' · ${display.width}×${display.height}';
@@ -372,7 +516,11 @@ class _UuControlMenuState extends State<UuControlMenu> {
     final perms = widget.page.ffi.ffiModel.permissions;
     return UuMenuButton<String>(
       width: 250,
-      style: UuMenuStyle.session,
+      style: UuMenuStyle.light,
+      tooltip: widget.compact ? translate('Controlling') : '',
+      icon: widget.compact ? Icons.tune : null,
+      iconSize: 18,
+      iconButtonSize: 32,
       onSelected: (value) {
         switch (value) {
           case 'next-display':
@@ -424,8 +572,7 @@ class _UuControlMenuState extends State<UuControlMenu> {
             sessionId: _sessionId, arg: 'disable-audio');
         final clipboardOff = bind.sessionGetToggleOptionSync(
             sessionId: _sessionId, arg: 'disable-clipboard');
-        final privacyOn =
-            PrivacyModeState.find(widget.page.id).isNotEmpty;
+        final privacyOn = PrivacyModeState.find(widget.page.id).isNotEmpty;
         final fullscreen = stateGlobal.fullscreen.isTrue;
         final toggles = <UuMenuEntry<String>>[
           if (perms['audio'] != false)
@@ -439,20 +586,27 @@ class _UuControlMenuState extends State<UuControlMenu> {
               !widget.page.ffi.ffiModel.viewOnly)
             _item(
               'toggle-clipboard',
-              clipboardOff ? translate('Enable clipboard sync') : translate('Disable clipboard sync'),
+              clipboardOff
+                  ? translate('Enable clipboard sync')
+                  : translate('Disable clipboard sync'),
               clipboardOff
                   ? Icons.content_paste_go
                   : Icons.content_paste_off_outlined,
             ),
           if (_privacyToggleAvailable)
-            _item('toggle-privacy', privacyOn ? translate('Turn off privacy screen') : translate('Turn on privacy screen'),
+            _item(
+                'toggle-privacy',
+                privacyOn
+                    ? translate('Turn off privacy screen')
+                    : translate('Turn on privacy screen'),
                 Icons.shield_outlined,
                 selected: privacyOn),
         ];
         return [
           _header(pi),
           if (pi.displays.length > 1)
-            _item('next-display', translate('Switch to next display'), Icons.switch_video),
+            _item('next-display', translate('Switch to next display'),
+                Icons.switch_video),
           _divider(),
           _item('quality-low', translate('Smooth'), Icons.speed,
               selected: _quality == kRemoteImageQualityLow),
@@ -463,7 +617,8 @@ class _UuControlMenuState extends State<UuControlMenu> {
           _divider(),
           _item('view-adaptive', translate('Fit to window'), Icons.fit_screen,
               selected: _viewStyle == kRemoteViewStyleAdaptive),
-          _item('view-original', translate('Original size'), Icons.crop_original,
+          _item(
+              'view-original', translate('Original size'), Icons.crop_original,
               selected: _viewStyle == kRemoteViewStyleOriginal),
           if (toggles.isNotEmpty) ...[
             _divider(),
@@ -471,48 +626,59 @@ class _UuControlMenuState extends State<UuControlMenu> {
           ],
           _divider(),
           if (widget.page.ffi.connType == ConnType.defaultConn)
-            _item('file-transfer', translate('File transfer'), Icons.swap_horiz),
+            _item(
+                'file-transfer', translate('File transfer'), Icons.swap_horiz),
           _item('chat', translate('Chat window'), Icons.chat_bubble_outline),
           _divider(),
-          _item('fullscreen', fullscreen ? translate('Exit Fullscreen') : translate('Fullscreen'),
+          _item(
+              'fullscreen',
+              fullscreen
+                  ? translate('Exit Fullscreen')
+                  : translate('Fullscreen'),
               fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
           _item(
             'toggle-toolbar',
-            uuRemoteToolbarVisible.value ? translate('Hide remote toolbar') : translate('Show remote toolbar'),
+            uuRemoteToolbarVisible.value
+                ? translate('Hide remote toolbar')
+                : translate('Show remote toolbar'),
             Icons.tune,
           ),
           _divider(),
-          _item('exit', translate('Exit session'), Icons.power_settings_new, danger: true),
+          _item('exit', translate('Exit session'), Icons.power_settings_new,
+              danger: true),
         ];
       },
-      child: Container(
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: UuColors.sessionHover,
-          borderRadius: BorderRadius.circular(15),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 6,
-              height: 6,
-              decoration: const BoxDecoration(
-                color: UuColors.success,
-                shape: BoxShape.circle,
+      child: widget.compact
+          ? null
+          : Container(
+              height: 30,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: UuColors.primarySoft,
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: UuColors.success,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    translate('Controlling · {${_displayText(pi)}}'),
+                    style:
+                        TextStyle(color: UuColors.textPrimary, fontSize: 12),
+                  ),
+                  Icon(Icons.keyboard_arrow_down,
+                      size: 15, color: UuColors.textSecondary),
+                ],
               ),
             ),
-            const SizedBox(width: 6),
-            Text(
-              translate('Controlling · {${_displayText(pi)}}'),
-              style: const TextStyle(color: UuColors.sessionText, fontSize: 12),
-            ),
-            const Icon(Icons.keyboard_arrow_down,
-                size: 15, color: UuColors.sessionMuted),
-          ],
-        ),
-      ),
     );
   }
 

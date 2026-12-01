@@ -133,14 +133,11 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
 
   @override
   Widget build(BuildContext context) {
-    final child = Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.background,
-      body: DesktopTab(
+    final customUi = bind.mainGetLocalOption(key: 'custom-ui') != 'N';
+    final tabView = DesktopTab(
         controller: tabController,
-        barBuilder: bind.mainGetLocalOption(key: 'custom-ui') != 'N'
-            ? () => UuRemoteTabBar(controller: tabController)
-            : null,
-        barHeight: 44,
+        barBuilder: customUi ? () => const SizedBox.shrink() : null,
+        barHeight: customUi ? 0 : 44,
         onWindowCloseButton: handleWindowCloseButton,
         tail: Row(
           mainAxisSize: MainAxisSize.min,
@@ -221,7 +218,22 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
             );
           }
         }),
-      ),
+      );
+    final child = Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.background,
+      body: customUi
+          ? Stack(
+              children: [
+                Positioned.fill(child: tabView),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: UuRemoteTabBar(controller: tabController),
+                ),
+              ],
+            )
+          : tabView,
     );
     final tabWidget = isLinux
         ? buildVirtualWindowFrame(context, child)

@@ -22,7 +22,7 @@ import '../../models/shortcut_model.dart';
 import '../../common/shared_state.dart';
 import '../../custom_ui/desktop/uu_fullscreen_bar.dart';
 import '../../custom_ui/uu_defaults.dart';
-import '../../custom_ui/uu_wallpaper.dart';
+import '../../custom_ui/widgets/uu_quality_pill.dart';
 import '../../utils/image.dart';
 import '../widgets/remote_toolbar.dart';
 import '../widgets/kb_layout_type_chooser.dart';
@@ -128,7 +128,6 @@ class _RemotePageState extends State<RemotePage>
   // Uses kDefaultPointerLockCenterThrottleMs from consts.dart for the duration.
   Timer? _pointerLockCenterDebounceTimer;
 
-  Timer? _uuWallpaperTimer;
   late final bool _uuCustomUi =
       bind.mainGetLocalOption(key: 'custom-ui') != 'N';
 
@@ -185,9 +184,6 @@ class _RemotePageState extends State<RemotePage>
             toolbarState: widget.toolbarState);
         registerToolbarShortcuts(context, widget.id, _ffi);
         if (bind.mainGetLocalOption(key: 'custom-ui') != 'N') {
-          _uuWallpaperTimer?.cancel();
-          _uuWallpaperTimer =
-              Timer(const Duration(seconds: 2), _saveUuWallpaper);
           unawaited(applyUuViewStyle(_ffi));
         }
       }
@@ -664,12 +660,6 @@ class _RemotePageState extends State<RemotePage>
     }
   }
 
-  void _saveUuWallpaper() {
-    final image = _ffi.imageModel.image?.clone();
-    if (image == null) return;
-    unawaited(saveUuWallpaper(widget.id, image).whenComplete(image.dispose));
-  }
-
   @override
   Future<void> dispose() async {
     final closeSession = closeSessionOnDispose.remove(widget.id) ?? true;
@@ -692,7 +682,6 @@ class _RemotePageState extends State<RemotePage>
 
     _pointerLockCenterDebounceTimer?.cancel();
     _pointerLockCenterDebounceTimer = null;
-    _uuWallpaperTimer?.cancel();
     _waylandKeyboardModeWorker?.dispose();
     // Clear callback reference to prevent memory leaks and stale references
     _ffi.inputModel.onRelativeMouseModeDisabled = null;
@@ -821,6 +810,12 @@ class _RemotePageState extends State<RemotePage>
               _ffi.ffiModel.pi.isSet.isFalse ? emptyOverlay() : Offstage(),
             ],
           ),
+          if (_uuCustomUi)
+            Positioned(
+              left: 12,
+              bottom: 12,
+              child: UuSessionStatusPill(ffi: _ffi),
+            ),
           if (_uuCustomUi && kWindowId != null)
             Obx(() => stateGlobal.fullscreen.isTrue
                 ? UuFullscreenTopBar(

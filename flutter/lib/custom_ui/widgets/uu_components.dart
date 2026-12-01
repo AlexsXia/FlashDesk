@@ -27,6 +27,13 @@ class UuCard extends StatelessWidget {
         color: color ?? UuColors.surface,
         borderRadius: BorderRadius.circular(radius),
         border: bordered ? Border.all(color: UuColors.divider) : null,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A18212B),
+            blurRadius: 16,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       padding: padding,
       child: child,
@@ -177,10 +184,9 @@ class UuSearchField extends StatelessWidget {
         style: TextStyle(color: UuColors.textPrimary, fontSize: 13),
         decoration: InputDecoration(
           hintText: hint ?? translate('Search devices'),
-          hintStyle:
-              TextStyle(color: UuColors.textTertiary, fontSize: 13),
-          prefixIcon: Icon(Icons.search,
-              size: 18, color: UuColors.textTertiary),
+          hintStyle: TextStyle(color: UuColors.textTertiary, fontSize: 13),
+          prefixIcon:
+              Icon(Icons.search, size: 18, color: UuColors.textTertiary),
           prefixIconConstraints: const BoxConstraints(minWidth: 34),
           isDense: true,
           filled: true,

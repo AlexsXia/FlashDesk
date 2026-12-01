@@ -21,9 +21,9 @@ class UuTheme {
 
   static const List<BoxShadow> cardShadow = [
     BoxShadow(
-      color: Color(0x14161A22),
+      color: Color(0x0F18212B),
       blurRadius: 20,
-      offset: Offset(0, 8),
+      offset: Offset(0, 6),
     ),
   ];
 }

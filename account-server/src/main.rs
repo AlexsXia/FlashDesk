@@ -429,7 +429,11 @@ struct DeviceRow {
     name: String,
     os: String,
     username: String,
+    last_seen: i64,
 }
+
+// Desktop heartbeats every 15s and mobile every 30s; allow a few missed beats.
+const ONLINE_WINDOW_SECS: i64 = 90;
 
 fn normalize_platform(os: &str) -> String {
     let lower = os.to_lowercase();
@@ -448,7 +452,7 @@ fn normalize_platform(os: &str) -> String {
     }
 }
 
-fn upsert_peer(peers: &mut Vec<Value>, device: &DeviceRow, account_name: &str) {
+fn upsert_peer(peers: &mut Vec<Value>, device: &DeviceRow, account_name: &str, online: bool) {
     let platform = normalize_platform(&device.os);
     if let Some(peer) = peers
         .iter_mut()
@@ -466,6 +470,8 @@ fn upsert_peer(peers: &mut Vec<Value>, device: &DeviceRow, account_name: &str) {
             }
             peer.insert("loginName".to_owned(), json!(account_name));
             peer.insert("same_server".to_owned(), json!(true));
+            peer.insert("online".to_owned(), json!(online));
+            peer.insert("account_device".to_owned(), json!(true));
         }
         return;
     }
@@ -484,7 +490,9 @@ fn upsert_peer(peers: &mut Vec<Value>, device: &DeviceRow, account_name: &str) {
         "loginName": account_name,
         "device_group_name": "",
         "note": "",
-        "same_server": true
+        "same_server": true,
+        "online": online,
+        "account_device": true
     }));
 }
 
@@ -495,7 +503,7 @@ fn merge_devices_into_ab(
     ab: &mut Value,
 ) -> Result<(), ApiError> {
     let mut stmt = conn.prepare(
-        "SELECT d.id, d.name, d.os, d.username
+        "SELECT d.id, d.name, d.os, d.username, d.last_seen
          FROM devices d JOIN user_devices ud ON ud.device_id = d.id
          WHERE ud.user_id = ?1 ORDER BY ud.created_at",
     )?;
@@ -506,6 +514,7 @@ fn merge_devices_into_ab(
                 name: row.get(1)?,
                 os: row.get(2)?,
                 username: row.get(3)?,
+                last_seen: row.get(4)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -523,8 +532,10 @@ fn merge_devices_into_ab(
     let Some(peers) = peers_value.as_array_mut() else {
         return Ok(());
     };
+    let now = now();
     for device in &devices {
-        upsert_peer(peers, device, account_name);
+        let online = now.saturating_sub(device.last_seen) <= ONLINE_WINDOW_SECS;
+        upsert_peer(peers, device, account_name, online);
     }
     Ok(())
 }
@@ -771,6 +782,30 @@ async fn heartbeat(
     Ok(Json(json!({})))
 }
 
+async fn unbind_device(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    let device_id = device_id.trim().to_owned();
+    with_db(&state, move |conn| {
+        let user = auth_user(conn, &headers)?;
+        let removed = conn.execute(
+            "DELETE FROM user_devices WHERE user_id = ?1 AND device_id = ?2",
+            params![user.id, device_id],
+        )?;
+        if removed == 0 {
+            return Err(ApiError::bad_request("该设备未绑定到此账号"));
+        }
+        let mut ab = load_ab(conn, user.id)?;
+        remove_peer(&mut ab, &device_id);
+        save_ab(conn, user.id, &ab)?;
+        Ok(())
+    })
+    .await?;
+    Ok(Json(json!({})))
+}
+
 async fn sysinfo(
     State(state): State<AppState>,
     Json(body): Json<Value>,
@@ -843,7 +878,7 @@ async fn peers(State(state): State<AppState>, headers: HeaderMap) -> Result<Json
     let body = with_db(&state, move |conn| {
         let user = auth_user(conn, &headers)?;
         let mut stmt = conn.prepare(
-            "SELECT d.id, d.name, d.os, d.username
+            "SELECT d.id, d.name, d.os, d.username, d.last_seen
              FROM devices d JOIN user_devices ud ON ud.device_id = d.id
              WHERE ud.user_id = ?1 ORDER BY ud.created_at",
         )?;
@@ -854,6 +889,7 @@ async fn peers(State(state): State<AppState>, headers: HeaderMap) -> Result<Json
                     name: row.get(1)?,
                     os: row.get(2)?,
                     username: row.get(3)?,
+                    last_seen: row.get(4)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -1064,6 +1100,27 @@ async fn wallpaper_get(
         .into_response())
 }
 
+/// The client's shared HTTP layer returns UTF-8 strings, so binary JPEGs must
+/// travel base64-encoded through this JSON variant.
+async fn wallpaper_get_json(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let data = with_db(&state, move |conn| {
+        auth_user(conn, &headers)?;
+        conn.query_row(
+            "SELECT data FROM wallpapers WHERE device_id = ?1",
+            params![id],
+            |row| row.get::<_, Vec<u8>>(0),
+        )
+        .optional()?
+        .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "no wallpaper"))
+    })
+    .await?;
+    Ok(Json(json!({ "data": STANDARD.encode(&data) })))
+}
+
 async fn not_found() -> impl IntoResponse {
     (StatusCode::NOT_FOUND, Json(json!({ "error": "not found" })))
 }
@@ -1098,6 +1155,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/device-group/accessible", get(device_groups))
         .route("/api/users", get(users))
         .route("/api/peers", get(peers))
+        .route("/api/devices/{id}", delete(unbind_device))
         .route("/api/keymap/profiles", get(keymap_list).post(keymap_push))
         .route("/api/keymap/profiles/{id}", delete(keymap_delete))
         .route(
@@ -1105,6 +1163,7 @@ async fn main() -> anyhow::Result<()> {
             post(wallpaper_push).layer(DefaultBodyLimit::max(8 * 1024 * 1024)),
         )
         .route("/api/wallpaper/{id}", get(wallpaper_get))
+        .route("/api/wallpaper/{id}/json", get(wallpaper_get_json))
         .fallback(not_found)
         .with_state(state);
 

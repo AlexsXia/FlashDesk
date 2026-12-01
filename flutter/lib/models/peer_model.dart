@@ -18,6 +18,7 @@ class Peer {
   String rdpPort;
   String rdpUsername;
   bool online = false;
+  bool accountDevice = false;
   String loginName; //login username
   String device_group_name;
   String note;
@@ -45,7 +46,9 @@ class Peer {
         loginName = json['loginName'] ?? '',
         device_group_name = json['device_group_name'] ?? '',
         note = json['note'] is String ? json['note'] : '',
-        sameServer = json['same_server'];
+        sameServer = json['same_server'],
+        online = json['online'] == true,
+        accountDevice = json['account_device'] == true;
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
@@ -163,6 +166,7 @@ class Peer {
         note: other.note,
         sameServer: other.sameServer);
     peer.online = other.online;
+    peer.accountDevice = other.accountDevice;
     return peer;
   }
 }

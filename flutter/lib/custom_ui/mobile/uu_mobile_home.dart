@@ -42,11 +42,13 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   int _tab = 0;
   Timer? _onlineTimer;
   Timer? _abTimer;
+  Timer? _presenceTimer;
   bool _onlineCollapsed = false;
   bool _offlineCollapsed = false;
   bool _favoritesCollapsed = false;
   bool _showAssistPassword = false;
   final Map<Peers, VoidCallback> _peersListeners = {};
+  VoidCallback? _serverListener;
   final _assistId = TextEditingController();
   final _searchController = TextEditingController();
   bool _searching = false;
@@ -55,6 +57,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   void initState() {
     super.initState();
     unawaited(bind.mainLoadRecentPeers());
+    unawaited(gFFI.serverModel.fetchID());
     unawaited(uuSyncDeviceSecret());
     _assistId.addListener(_onAssistIdChanged);
     _initTracking();
@@ -64,10 +67,14 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   void dispose() {
     _onlineTimer?.cancel();
     _abTimer?.cancel();
+    _presenceTimer?.cancel();
     _peersListeners.forEach((peers, listener) {
       peers.removeListener(listener);
     });
     _peersListeners.clear();
+    if (_serverListener != null) {
+      gFFI.serverModel.removeListener(_serverListener!);
+    }
     _assistId.removeListener(_onAssistIdChanged);
     _assistId.dispose();
     _searchController.dispose();
@@ -79,6 +86,12 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   void _initTracking() {
+    void serverListener() {
+      if (mounted) setState(() {});
+    }
+
+    _serverListener = serverListener;
+    gFFI.serverModel.addListener(serverListener);
     for (final peers in [
       gFFI.abModel.peersModel,
       gFFI.favoritePeersModel,
@@ -97,12 +110,18 @@ class _UuMobileHomeState extends State<UuMobileHome> {
     );
     _abTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (gFFI.userModel.isLogin) {
-        unawaited(
-            gFFI.abModel.pullAb(force: ForcePullAb.current, quiet: true));
+        unawaited(gFFI.abModel.pullAb(force: ForcePullAb.current, quiet: true));
       }
     });
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _queryOnlineStatuses());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (gFFI.userModel.isLogin) {
+        unawaited(uuSendHeartbeat());
+      }
+    });
+    if (gFFI.userModel.isLogin) {
+      unawaited(uuSendHeartbeat());
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _queryOnlineStatuses());
   }
 
   String get _localId =>
@@ -114,14 +133,12 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   List<Peer> _connectable(Iterable<Peer> peers) {
-    final local = _localId;
-    return peers
-        .where((peer) =>
-            peer.id.isNotEmpty &&
-            (local.isEmpty || peer.id != local) &&
-            !_isIosPeer(peer))
-        .toList();
+    return peers.where((peer) => peer.id.isNotEmpty).toList();
   }
+
+  bool _isLocalPeer(Peer peer) => _localId.isNotEmpty && peer.id == _localId;
+
+  bool _canControl(Peer peer) => !_isLocalPeer(peer) && !_isIosPeer(peer);
 
   List<Peer> _accountPeers() => _connectable(gFFI.abModel.currentAbPeers);
 
@@ -158,7 +175,11 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   void _queryOnlineStatuses() {
-    final ids = _allPeers().map((peer) => peer.id).toSet().toList();
+    final ids = _allPeers()
+        .where((peer) => !peer.accountDevice)
+        .map((peer) => peer.id)
+        .toSet()
+        .toList();
     if (ids.isEmpty) return;
     unawaited(bind.queryOnlines(ids: ids));
   }
@@ -186,6 +207,10 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   Future<void> _connect(Peer peer) async {
+    if (!_canControl(peer)) {
+      uuToast(translate('Unsupported'));
+      return;
+    }
     if (!peer.online) {
       uuToast(translate('Device is offline and cannot be connected'));
       return;
@@ -194,6 +219,10 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   Future<void> _connectFileTransfer(Peer peer) async {
+    if (!_canControl(peer)) {
+      uuToast(translate('Unsupported'));
+      return;
+    }
     if (!peer.online) {
       uuToast(translate('Device is offline and cannot be connected'));
       return;
@@ -207,6 +236,10 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   void _openDetail(Peer peer) {
+    if (_isLocalPeer(peer)) {
+      unawaited(_showLocalInfo());
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => UuDeviceDetailPage(peer: peer)),
     );
@@ -243,8 +276,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
       statusBarColor: Colors.transparent,
       statusBarIconBrightness:
           UuColors.isDark ? Brightness.light : Brightness.dark,
-      statusBarBrightness:
-          UuColors.isDark ? Brightness.dark : Brightness.light,
+      statusBarBrightness: UuColors.isDark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: UuColors.surface,
       systemNavigationBarIconBrightness:
           UuColors.isDark ? Brightness.light : Brightness.dark,
@@ -293,10 +325,10 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                 unselectedItemColor: _muted,
                 selectedFontSize: 12,
                 unselectedFontSize: 12,
-                selectedLabelStyle: const TextStyle(
-                    fontSize: 12, fontWeight: FontWeight.w600),
-                unselectedLabelStyle: const TextStyle(
-                    fontSize: 12, fontWeight: FontWeight.w500),
+                selectedLabelStyle:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                unselectedLabelStyle:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
                 items: [
                   BottomNavigationBarItem(
                     icon: Icon(Icons.devices_outlined),
@@ -408,16 +440,31 @@ class _UuMobileHomeState extends State<UuMobileHome> {
               ),
             if (!_searching) ...[
               const SizedBox(height: 16),
+              Obx(() {
+                final peer = _featuredPeer();
+                if (peer == null) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _featuredHero(peer),
+                );
+              }),
               _quickToolsCard(),
             ],
             const SizedBox(height: 18),
             Obx(() {
               final query = _searchController.text.trim().toLowerCase();
-              final favorites = _favoritePeers();
+              final featured = _featuredPeer();
+              final featureId = featured?.id;
+              final favorites =
+                  _favoritePeers().where((p) => p.id != featureId).toList();
               final favoriteIds = favorites.map((p) => p.id).toSet();
-              final account = _accountPeers();
+              final account =
+                  _accountPeers().where((p) => p.id != featureId).toList();
               final recent = _recentOnly(account)
-                  .where((peer) => !favoriteIds.contains(peer.id))
+                  .where((peer) =>
+                      !favoriteIds.contains(peer.id) && peer.id != featureId)
                   .toList();
               bool matches(Peer peer) =>
                   query.isEmpty ||
@@ -426,7 +473,12 @@ class _UuMobileHomeState extends State<UuMobileHome> {
               if (query.isNotEmpty) {
                 final results = <Peer>[];
                 final seen = <String>{};
-                for (final peer in [...favorites, ...account, ...recent]) {
+                for (final peer in [
+                  ...favorites,
+                  ...account,
+                  ...recent,
+                  if (featured != null) featured,
+                ]) {
                   if (seen.add(peer.id) && matches(peer)) {
                     results.add(peer);
                   }
@@ -441,17 +493,23 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _searchHeader(translate('Search results: {${results.length}}')),
+                    _searchHeader(
+                        translate('Search results: {${results.length}}')),
                     const SizedBox(height: 10),
                     ...results.map((peer) => _deviceCard(peer)),
                   ],
                 );
               }
               final online = account
-                  .where((p) => p.online && !favoriteIds.contains(p.id))
+                  .where((p) =>
+                      (p.online || _isLocalPeer(p)) &&
+                      !favoriteIds.contains(p.id))
                   .toList();
               final offline = account
-                  .where((p) => !p.online && !favoriteIds.contains(p.id))
+                  .where((p) =>
+                      !p.online &&
+                      !_isLocalPeer(p) &&
+                      !favoriteIds.contains(p.id))
                   .toList();
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -475,8 +533,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                     _SectionHeader(
                       title: translate('Online devices: {${online.length}}'),
                       collapsed: _onlineCollapsed,
-                      onTap: () => setState(
-                          () => _onlineCollapsed = !_onlineCollapsed),
+                      onTap: () =>
+                          setState(() => _onlineCollapsed = !_onlineCollapsed),
                     ),
                     const SizedBox(height: 10),
                     if (!_onlineCollapsed)
@@ -496,7 +554,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                   ],
                   if (recent.isNotEmpty) ...[
                     const SizedBox(height: 18),
-                    _searchHeader(translate('Recent connections: {${recent.length}}')),
+                    _searchHeader(
+                        translate('Recent connections: {${recent.length}}')),
                     const SizedBox(height: 10),
                     ...recent.map((peer) => _recentRow(peer)),
                   ],
@@ -522,72 +581,187 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   Widget _quickToolsCard() {
-    return UuCard(
-      bordered: true,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(UuRadius.lg),
-        child: Row(
+    return Row(
+      children: [
+        Expanded(
+          child: _UuQuickChip(
+            icon: Icons.add_rounded,
+            label: translate('Add device'),
+            onTap: () => unawaited(_showAddDevice()),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _UuQuickChip(
+            icon: Icons.swap_horiz,
+            label: translate('File transfer'),
+            onTap: () => unawaited(_showAddDevice(isFileTransfer: true)),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _UuQuickChip(
+            icon: Icons.support_agent,
+            label: translate('Remote assistance'),
+            onTap: () => setState(() => _tab = 1),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _UuQuickChip(
+            icon: Icons.help_outline_rounded,
+            label: translate('Help and feedback'),
+            onTap: _openHelp,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Peer? _featuredPeer() {
+    final candidates = <Peer>[
+      ..._favoritePeers(),
+      ..._accountPeers(),
+      ..._connectable(gFFI.recentPeersModel.peers),
+    ];
+    for (final peer in candidates) {
+      if (peer.online || _isLocalPeer(peer)) {
+        return peer;
+      }
+    }
+    return null;
+  }
+
+  Widget _featuredHero(Peer peer) {
+    final online = peer.online || _isLocalPeer(peer);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openDetail(peer),
+      child: Container(
+        height: 184,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(UuRadius.hero),
+          boxShadow: UuTheme.cardShadow,
+        ),
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            _toolTile(
-              Icons.add_rounded,
-              translate('Add device'),
-              () => unawaited(_showAddDevice()),
+            UuWallpaperLayer(
+              peerId: peer.id,
+              fallback: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: _thumbnailColors(peer.platform),
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                child: Center(
+                  child: Icon(
+                    UuPeerPlatformIcon.iconFor(peer.platform),
+                    size: 44,
+                    color: Colors.white.withOpacity(0.9),
+                  ),
+                ),
+              ),
             ),
-            _toolDivider(),
-            _toolTile(
-              Icons.swap_horiz,
-              translate('File transfer'),
-              () => unawaited(_showAddDevice(isFileTransfer: true)),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.38, 1],
+                  colors: [Colors.transparent, Color(0xA6000000)],
+                ),
+              ),
             ),
-            _toolDivider(),
-            _toolTile(
-              Icons.support_agent,
-              translate('Remote assistance'),
-              () => setState(() => _tab = 1),
+            Positioned(
+              left: 12,
+              top: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.92),
+                  borderRadius: BorderRadius.circular(UuRadius.pill),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: online ? UuColors.success : UuColors.offline,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      translate(online ? 'Online' : 'Offline'),
+                      style: TextStyle(
+                        color: UuColors.textPrimary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            _toolDivider(),
-            _toolTile(
-              Icons.help_outline_rounded,
-              translate('Help and feedback'),
-              _openHelp,
+            Positioned(
+              left: 14,
+              right: 64,
+              bottom: 14,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    uuPeerName(peer),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      shadows: [Shadow(blurRadius: 8, color: Colors.black45)],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${peer.id}${peer.platform.isEmpty ? '' : ' · ${peer.platform}'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              right: 14,
+              bottom: 14,
+              child: Material(
+                color: UuColors.primary,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => unawaited(_connect(peer)),
+                  child: const SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Icon(Icons.desktop_windows,
+                        size: 21, color: Colors.white),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
       ),
     );
-  }
-
-  Widget _toolTile(IconData icon, String label, VoidCallback onTap) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 2),
-          child: Column(
-            children: [
-              Icon(icon, size: 23, color: UuColors.primary),
-              const SizedBox(height: 7),
-              Text(
-                label,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: UuColors.textPrimary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  height: 1.25,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _toolDivider() {
-    return Container(width: 0.5, height: 42, color: UuColors.divider);
   }
 
   void _showNotifications() {
@@ -649,7 +823,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                       translate(
                           'System permissions, the service, and your account are all in order.'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: _muted, fontSize: 13, height: 1.5),
+                      style:
+                          TextStyle(color: _muted, fontSize: 13, height: 1.5),
                     ),
                   )
                 else
@@ -739,8 +914,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
     final localId = _localId;
     return _connectable(gFFI.recentPeersModel.peers)
         .where((p) =>
-            !accountIds.contains(p.id) &&
-            (localId.isEmpty || p.id != localId))
+            !accountIds.contains(p.id) && (localId.isEmpty || p.id != localId))
         .take(5)
         .toList();
   }
@@ -784,7 +958,9 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                   const SizedBox(height: 3),
                   Text(
                     peer.platform.isEmpty
-                        ? (peer.online ? translate('Online') : translate('Offline'))
+                        ? (peer.online
+                            ? translate('Online')
+                            : translate('Offline'))
                         : '${translate(peer.online ? 'Online' : 'Offline')} · ${peer.platform}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -815,7 +991,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
     final ok = await showUuDialog<bool>(
       context,
       title: translate(isFileTransfer ? 'File transfer' : 'Add device'),
-      message: translate("Enter the other device's ID. It will appear in recent connections after connecting."),
+      message: translate(
+          "Enter the other device's ID. It will appear in recent connections after connecting."),
       content: UuTextField(
         controller: controller,
         hint: translate('Device ID'),
@@ -823,7 +1000,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
         keyboardType: TextInputType.number,
       ),
       actions: [
-        uuDialogTextButton(translate('Cancel'), () => Navigator.of(context).pop(false)),
+        uuDialogTextButton(
+            translate('Cancel'), () => Navigator.of(context).pop(false)),
         uuDialogFilledButton(
             translate('Connect'), () => Navigator.of(context).pop(true)),
       ],
@@ -890,8 +1068,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   void _copyLocalId() {
-    Clipboard.setData(
-        ClipboardData(text: gFFI.serverModel.serverId.text));
+    Clipboard.setData(ClipboardData(text: gFFI.serverModel.serverId.text));
     uuToast(translate('ID copied'));
   }
 
@@ -914,15 +1091,15 @@ class _UuMobileHomeState extends State<UuMobileHome> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: UuColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(UuRadius.lg),
+        boxShadow: UuTheme.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.cloud_outlined,
-                  color: UuTheme.accent, size: 22),
+              const Icon(Icons.cloud_outlined, color: UuTheme.accent, size: 22),
               const SizedBox(width: 8),
               Text(
                 translate('Sign in to sync account devices'),
@@ -936,7 +1113,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
           ),
           const SizedBox(height: 8),
           Text(
-            translate('Sign in to the same account on your phone and computer to see all devices here and connect with one tap.'),
+            translate(
+                'Sign in to the same account on your phone and computer to see all devices here and connect with one tap.'),
             style: TextStyle(
               color: _muted,
               fontSize: 13,
@@ -1007,8 +1185,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                 textAlign: TextAlign.center,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    color: _muted, fontSize: 13, height: 1.5),
+                style: TextStyle(color: _muted, fontSize: 13, height: 1.5),
               ),
             ),
             const SizedBox(height: 16),
@@ -1075,7 +1252,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 32),
             child: Text(
-              translate('Sign in on another device with the same account to see it here'),
+              translate(
+                  'Sign in on another device with the same account to see it here'),
               textAlign: TextAlign.center,
               style: TextStyle(color: _muted, fontSize: 13, height: 1.5),
             ),
@@ -1086,13 +1264,17 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   Widget _deviceCard(Peer peer) {
+    final local = _isLocalPeer(peer);
+    final canControl = _canControl(peer);
+    final online = local || peer.online;
     return Container(
       height: 88,
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: UuColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(UuRadius.lg),
+        boxShadow: UuTheme.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,
@@ -1129,7 +1311,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                     Positioned(
                       left: 8,
                       top: 8,
-                      child: _OnlineBadge(online: peer.online),
+                      child: _OnlineBadge(online: online),
                     ),
                   ],
                 ),
@@ -1153,34 +1335,53 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      '${translate(peer.online ? 'Online' : 'Offline')} · ID ${peer.id}',
+                      local
+                          ? translate('This device')
+                          : '${translate(online ? 'Online' : 'Offline')} · ID ${peer.id}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: peer.online
-                            ? UuColors.success
-                            : UuColors.textTertiary,
+                        color:
+                            online ? UuColors.success : UuColors.textTertiary,
                         fontSize: 12,
                       ),
                     ),
                   ],
                 ),
               ),
-              TextButton(
-                onPressed: () => unawaited(_connect(peer)),
-                style: TextButton.styleFrom(
-                  backgroundColor:
-                      peer.online ? UuColors.primary : UuColors.hover,
-                  foregroundColor:
-                      peer.online ? Colors.white : UuColors.textSecondary,
-                  minimumSize: const Size(58, 34),
+              if (canControl)
+                TextButton(
+                  onPressed: () => unawaited(_connect(peer)),
+                  style: TextButton.styleFrom(
+                    backgroundColor: online ? UuColors.primary : UuColors.hover,
+                    foregroundColor:
+                        online ? Colors.white : UuColors.textSecondary,
+                    minimumSize: const Size(58, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(UuRadius.pill),
+                    ),
+                  ),
+                  child: Text(translate('Connect'),
+                      style: TextStyle(fontSize: 13)),
+                )
+              else
+                Container(
+                  height: 34,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
-                  shape: RoundedRectangleBorder(
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: UuColors.hover,
                     borderRadius: BorderRadius.circular(UuRadius.pill),
                   ),
+                  child: Text(
+                    translate(local ? 'This device' : 'Unsupported'),
+                    style: TextStyle(
+                      color: UuColors.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
                 ),
-                child: Text(translate('Connect'), style: TextStyle(fontSize: 13)),
-              ),
               SizedBox(
                 width: 40,
                 height: 44,
@@ -1208,25 +1409,27 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                       }
                     },
                     entriesBuilder: (context) => [
-                      UuMenuItem(
-                        value: 'favorite',
-                        label: translate(_isFavorite(peer.id)
-                            ? 'Remove from Favorites'
-                            : 'Add to Favorites'),
-                        icon: _isFavorite(peer.id)
-                            ? Icons.star_rounded
-                            : Icons.star_outline_rounded,
-                      ),
+                      if (!local)
+                        UuMenuItem(
+                          value: 'favorite',
+                          label: translate(_isFavorite(peer.id)
+                              ? 'Remove from Favorites'
+                              : 'Add to Favorites'),
+                          icon: _isFavorite(peer.id)
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                        ),
                       UuMenuItem(
                         value: 'detail',
                         label: translate('Details'),
                         icon: Icons.info_outline,
                       ),
-                      UuMenuItem(
-                        value: 'file-transfer',
-                        label: translate('File transfer'),
-                        icon: Icons.swap_horiz,
-                      ),
+                      if (canControl)
+                        UuMenuItem(
+                          value: 'file-transfer',
+                          label: translate('File transfer'),
+                          icon: Icons.swap_horiz,
+                        ),
                       UuMenuItem(
                         value: 'copy-id',
                         label: translate('Copy ID'),
@@ -1252,20 +1455,23 @@ class _UuMobileHomeState extends State<UuMobileHome> {
           ? UuEmptyState(
               icon: Icons.devices_other,
               title: translate('No account devices'),
-              message: translate('Sign in and sync your account to see them here'),
+              message:
+                  translate('Sign in and sync your account to see them here'),
             )
           : LayoutBuilder(
               builder: (context, constraints) {
                 const spacing = 12.0;
-                final cardWidth =
-                    (constraints.maxWidth - 32 - spacing) / 2;
-                final online = peers.where((p) => p.online).toList();
-                final offline = peers.where((p) => !p.online).toList();
+                final cardWidth = (constraints.maxWidth - 32 - spacing) / 2;
+                final online =
+                    peers.where((p) => p.online || _isLocalPeer(p)).toList();
+                final offline =
+                    peers.where((p) => !p.online && !_isLocalPeer(p)).toList();
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                   children: [
                     if (online.isNotEmpty) ...[
-                      _sheetGroupTitle(translate('Online devices: {${online.length}}')),
+                      _sheetGroupTitle(
+                          translate('Online devices: {${online.length}}')),
                       Wrap(
                         spacing: spacing,
                         runSpacing: spacing,
@@ -1280,7 +1486,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                       const SizedBox(height: 16),
                     ],
                     if (offline.isNotEmpty) ...[
-                      _sheetGroupTitle(translate('Offline devices: {${offline.length}}')),
+                      _sheetGroupTitle(
+                          translate('Offline devices: {${offline.length}}')),
                       Wrap(
                         spacing: spacing,
                         runSpacing: spacing,
@@ -1316,6 +1523,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   Widget _sheetDeviceCard(Peer peer) {
+    final local = _isLocalPeer(peer);
+    final online = local || peer.online;
     return Material(
       color: UuColors.surface,
       borderRadius: BorderRadius.circular(14),
@@ -1336,16 +1545,12 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: peer.online
-                          ? UuColors.primarySoft
-                          : UuColors.hover,
+                      color: online ? UuColors.primarySoft : UuColors.hover,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       UuPeerPlatformIcon.iconFor(peer.platform),
-                      color: peer.online
-                          ? UuColors.primary
-                          : UuColors.textTertiary,
+                      color: online ? UuColors.primary : UuColors.textTertiary,
                       size: 20,
                     ),
                   ),
@@ -1354,9 +1559,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                     width: 7,
                     height: 7,
                     decoration: BoxDecoration(
-                      color: peer.online
-                          ? UuColors.success
-                          : UuColors.textTertiary,
+                      color: online ? UuColors.success : UuColors.textTertiary,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -1375,11 +1578,15 @@ class _UuMobileHomeState extends State<UuMobileHome> {
               ),
               const SizedBox(height: 3),
               Text(
-                peer.online ? translate('Online · {${peer.id}}') : translate('Offline · {${peer.id}}'),
+                local
+                    ? translate('This device')
+                    : (online
+                        ? translate('Online · {${peer.id}}')
+                        : translate('Offline · {${peer.id}}')),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: peer.online ? UuColors.success : _muted,
+                  color: online ? UuColors.success : _muted,
                   fontSize: 11,
                 ),
               ),
@@ -1391,6 +1598,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   }
 
   Widget _sheetDeviceRow(Peer peer) {
+    final local = _isLocalPeer(peer);
+    final online = local || peer.online;
     return Material(
       color: UuColors.surface,
       borderRadius: BorderRadius.circular(14),
@@ -1434,17 +1643,20 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      peer.online ? translate('Online · {${peer.id}}') : translate('Offline · {${peer.id}}'),
+                      local
+                          ? translate('This device')
+                          : (online
+                              ? translate('Online · {${peer.id}}')
+                              : translate('Offline · {${peer.id}}')),
                       style: TextStyle(
-                        color: peer.online ? UuColors.success : _muted,
+                        color: online ? UuColors.success : _muted,
                         fontSize: 12,
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right,
-                  color: UuColors.textTertiary, size: 22),
+              Icon(Icons.chevron_right, color: UuColors.textTertiary, size: 22),
             ],
           ),
         ),
@@ -1492,8 +1704,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                       const Spacer(),
                       IconButton(
                         onPressed: () => Navigator.of(sheetContext).pop(),
-                        icon: Icon(Icons.close,
-                            color: UuTheme.textSecondary),
+                        icon: Icon(Icons.close, color: UuTheme.textSecondary),
                       ),
                     ],
                   ),
@@ -1514,7 +1725,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
       decoration: BoxDecoration(
         color: UuColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(UuRadius.lg),
+        boxShadow: UuTheme.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1587,8 +1799,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                 ),
               ),
               IconButton(
-                onPressed: () => setState(
-                    () => _showAssistPassword = !_showAssistPassword),
+                onPressed: () =>
+                    setState(() => _showAssistPassword = !_showAssistPassword),
                 icon: Icon(
                   _showAssistPassword
                       ? Icons.visibility_off_outlined
@@ -1670,7 +1882,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  translate("Start remote control with another device's ID and verification code"),
+                  translate(
+                      "Start remote control with another device's ID and verification code"),
                   style: TextStyle(
                     color: _muted,
                     fontSize: 14,
@@ -1742,8 +1955,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                     onPressed: canConnect ? _startAssist : null,
                     style: FilledButton.styleFrom(
                       backgroundColor: UuTheme.accent,
-                      disabledBackgroundColor:
-                          UuTheme.accent.withOpacity(0.38),
+                      disabledBackgroundColor: UuTheme.accent.withOpacity(0.38),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -1780,7 +1992,8 @@ class _UuMobileHomeState extends State<UuMobileHome> {
           ? UuEmptyState(
               icon: Icons.history_rounded,
               title: translate('No recent connections'),
-              message: translate('Devices you have connected to will appear here'),
+              message:
+                  translate('Devices you have connected to will appear here'),
             )
           : ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -1841,7 +2054,10 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    loggedIn ? translate('My account') : translate('Sign in to sync account devices'),
+                                    loggedIn
+                                        ? translate('My account')
+                                        : translate(
+                                            'Sign in to sync account devices'),
                                     style: TextStyle(
                                       color: _muted,
                                       fontSize: 15,
@@ -1871,18 +2087,27 @@ class _UuMobileHomeState extends State<UuMobileHome> {
             ),
             child: Column(
               children: [
-                _menuRow(Icons.download_outlined, translate('Received files'),
-                    () => _pushSimplePage(translate('Received files'), Icons.download_outlined,
+                _menuRow(
+                    Icons.download_outlined,
+                    translate('Received files'),
+                    () => _pushSimplePage(
+                        translate('Received files'),
+                        Icons.download_outlined,
                         translate('No received files'))),
                 _menuDivider(),
-                _menuRow(Icons.mail_outline, translate('Messages'),
-                    () => _pushSimplePage(translate('Messages'), Icons.mail_outline, translate('No messages'))),
+                _menuRow(
+                    Icons.mail_outline,
+                    translate('Messages'),
+                    () => _pushSimplePage(translate('Messages'),
+                        Icons.mail_outline, translate('No messages'))),
                 _menuDivider(),
                 _menuRow(Icons.notifications_none_rounded,
                     translate('Notifications'), _showNotifications),
                 _menuDivider(),
-                _menuRow(Icons.computer_outlined,
-                    translate('Local device info'), () => unawaited(_showLocalInfo())),
+                _menuRow(
+                    Icons.computer_outlined,
+                    translate('Local device info'),
+                    () => unawaited(_showLocalInfo())),
                 _menuDivider(),
                 _menuRow(Icons.system_update_alt,
                     translate('Check for updates'), checkUpdate),
@@ -1890,11 +2115,14 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                 _menuRow(Icons.info_outline, translate('About'),
                     () => unawaited(_showAbout())),
                 _menuDivider(),
-                _menuRow(Icons.help_outline, translate('Help and feedback'), _openHelp),
+                _menuRow(Icons.help_outline, translate('Help and feedback'),
+                    _openHelp),
                 _menuDivider(),
-                _menuRow(Icons.headset_mic_outlined, translate('Online support'), _openSupport),
+                _menuRow(Icons.headset_mic_outlined,
+                    translate('Online support'), _openSupport),
                 _menuDivider(),
-                _menuRow(Icons.settings_outlined, translate('Settings'), _openSettings),
+                _menuRow(Icons.settings_outlined, translate('Settings'),
+                    _openSettings),
               ],
             ),
           ),
@@ -1924,8 +2152,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                   ),
                 ),
               ),
-              Icon(Icons.chevron_right,
-                  size: 22, color: UuColors.textTertiary),
+              Icon(Icons.chevron_right, size: 22, color: UuColors.textTertiary),
             ],
           ),
         ),
@@ -1963,9 +2190,11 @@ class _UuMobileHomeState extends State<UuMobileHome> {
     showUuDialog<void>(
       context,
       title: translate('Online support'),
-      message: translate('Online support is not available yet. See Help and feedback for documentation.'),
+      message: translate(
+          'Online support is not available yet. See Help and feedback for documentation.'),
       actions: [
-        uuDialogFilledButton(translate('Got it'), () => Navigator.of(context).pop()),
+        uuDialogFilledButton(
+            translate('Got it'), () => Navigator.of(context).pop()),
       ],
     );
   }
@@ -2057,6 +2286,67 @@ class _UuMobileHomeState extends State<UuMobileHome> {
 
 // ------------------------------- 小组件 -------------------------------
 
+class _UuQuickChip extends StatelessWidget {
+  const _UuQuickChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    UuColors.apply(context);
+    return Container(
+      height: 64,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: UuColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: UuColors.border),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A18212B),
+            blurRadius: 12,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 21, color: UuColors.primary),
+              const SizedBox(height: 5),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: UuColors.textPrimary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _AllDevicesPill extends StatelessWidget {
   const _AllDevicesPill({required this.onTap});
 
@@ -2075,8 +2365,7 @@ class _AllDevicesPill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.grid_view,
-                  size: 17, color: UuTheme.textPrimary),
+              Icon(Icons.grid_view, size: 17, color: UuTheme.textPrimary),
               SizedBox(width: 6),
               Text(
                 translate('All devices'),
@@ -2175,7 +2464,6 @@ class _OnlineBadge extends StatelessWidget {
     );
   }
 }
-
 
 class _UuSimplePage extends StatelessWidget {
   const _UuSimplePage({

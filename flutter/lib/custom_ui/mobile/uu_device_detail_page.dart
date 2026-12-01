@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/mobile/pages/remote_page.dart';
+import 'package:flutter_hbb/models/ab_model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 
 import '../design/uu_tokens.dart';
 import '../theme.dart';
+import '../uu_auth.dart';
 import '../uu_peer.dart';
 import '../uu_session_intent.dart';
 import '../uu_wallpaper.dart';
@@ -32,6 +34,7 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
 
   late Peer _peer;
   Timer? _onlineTimer;
+  bool _hasWallpaper = false;
 
   @override
   void initState() {
@@ -71,10 +74,16 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
   }
 
   void _queryOnline() {
+    if (_peer.accountDevice) return;
     unawaited(bind.queryOnlines(ids: [_peer.id]));
   }
 
   bool get _online => _peer.online;
+
+  bool get _isIos {
+    final p = _peer.platform.toLowerCase();
+    return p.contains('ios') || p.contains('iphone') || p.contains('ipad');
+  }
 
   String get _name => uuPeerName(_peer);
 
@@ -114,8 +123,8 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
                 children: [
                   _hero(),
                   const SizedBox(height: 14),
-                  _actionRow(),
-                  const SizedBox(height: 14),
+                  if (!_isIos) _actionRow(),
+                  if (!_isIos) const SizedBox(height: 14),
                   _infoCard(),
                   const SizedBox(height: 20),
                   Center(
@@ -200,7 +209,7 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
 
   Widget _hero() {
     return GestureDetector(
-      onTap: _online ? _enterDesktop : _offlineTip,
+      onTap: _isIos ? null : (_online ? _enterDesktop : _offlineTip),
       child: Container(
         height: 240,
         clipBehavior: Clip.antiAlias,
@@ -228,6 +237,12 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
               child: UuWallpaperLayer(
                 peerId: _peer.id,
                 fallback: const SizedBox.shrink(),
+                fit: BoxFit.contain,
+                onAvailabilityChanged: (available) {
+                  if (mounted && available != _hasWallpaper) {
+                    setState(() => _hasWallpaper = available);
+                  }
+                },
               ),
             ),
             const DecoratedBox(
@@ -239,20 +254,43 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
                 ),
               ),
             ),
+            if (_hasWallpaper)
+              Positioned(
+                top: 12,
+                right: 12,
+                child: Material(
+                  color: Colors.black.withOpacity(0.32),
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => unawaited(
+                        showUuWallpaperPreviewForPeer(context, _peer.id)),
+                    child: const Padding(
+                      padding: EdgeInsets.all(7),
+                      child: Icon(Icons.fullscreen,
+                          size: 21, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ),
             Align(
               alignment: const Alignment(0, 0.62),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _online ? translate('Enter desktop') : translate('Device offline'),
+                    _isIos
+                        ? translate('Unsupported')
+                        : (_online
+                            ? translate('Enter desktop')
+                            : translate('Device offline')),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 21,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (_online) ...[
+                  if (_online && !_isIos) ...[
                     const SizedBox(width: 2),
                     const Icon(Icons.chevron_right,
                         color: Colors.white, size: 24),
@@ -418,7 +456,14 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
     if (!ok || !mounted) return;
     var deleted = false;
     if (inAddressBook) {
-      deleted = await gFFI.abModel.deletePeers([_peer.id]);
+      if (_peer.accountDevice) {
+        deleted = await uuUnbindAccountDevice(_peer.id);
+        if (deleted) {
+          await gFFI.abModel.pullAb(force: ForcePullAb.current, quiet: true);
+        }
+      } else {
+        deleted = await gFFI.abModel.deletePeers([_peer.id]);
+      }
     } else {
       await bind.mainRemovePeer(id: _peer.id);
       deleted = true;
@@ -570,14 +615,15 @@ class _UuDeviceDetailPageState extends State<UuDeviceDetailPage> {
                 unawaited(_toggleFavorite());
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.grid_view, size: 22),
-              title: Text(translate('More tools')),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _openMoreTools();
-              },
-            ),
+            if (!_isIos)
+              ListTile(
+                leading: const Icon(Icons.grid_view, size: 22),
+                title: Text(translate('More tools')),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _openMoreTools();
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.copy_rounded, size: 22),
               title: Text(translate('Copy device ID')),

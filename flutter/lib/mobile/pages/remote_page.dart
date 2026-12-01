@@ -33,7 +33,6 @@ import '../../custom_ui/mobile/uu_trackpad.dart';
 import '../../custom_ui/uu_defaults.dart';
 import '../../custom_ui/uu_keymap.dart';
 import '../../custom_ui/uu_session_intent.dart';
-import '../../custom_ui/uu_wallpaper.dart';
 import '../../custom_ui/widgets/uu_exit_confirm.dart';
 import '../../models/shortcut_model.dart';
 import '../../utils/image.dart';
@@ -111,7 +110,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Orientation? _currentOrientation;
   final _uniqueKey = UniqueKey();
   Timer? _iosKeyboardWorkaroundTimer;
-  Timer? _uuWallpaperTimer;
 
   final _blockableOverlayState = BlockableOverlayState();
 
@@ -192,11 +190,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         gFFI.ffiModel.setViewOnly(widget.id, true);
       }
       UuSessionIntent.runIfPending(peerId);
-      if (_uuCustomUi) {
-        _uuWallpaperTimer?.cancel();
-        _uuWallpaperTimer =
-            Timer(const Duration(seconds: 2), _saveUuWallpaper);
-      }
     });
     WidgetsBinding.instance.addObserver(this);
 
@@ -243,7 +236,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     await gFFI.close();
     _timer?.cancel();
     _iosKeyboardWorkaroundTimer?.cancel();
-    _uuWallpaperTimer?.cancel();
     gFFI.dialogManager.dismissAll();
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
         overlays: SystemUiOverlay.values);
@@ -520,12 +512,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   void _openUuKeyboard() {
     _openUuImeKeyboard();
-  }
-
-  void _saveUuWallpaper() {
-    final image = gFFI.imageModel.image?.clone();
-    if (image == null) return;
-    unawaited(saveUuWallpaper(widget.id, image).whenComplete(image.dispose));
   }
 
   Future<void> _editUuKeymap() async {

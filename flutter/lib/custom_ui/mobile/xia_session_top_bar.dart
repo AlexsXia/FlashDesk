@@ -5,7 +5,6 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 
-import '../design/xia_tokens.dart';
 import '../widgets/xia_quality_pill.dart';
 
 /// Auto-hiding status bar over the custom UI mobile session: back, device name,
@@ -74,13 +73,20 @@ class _XiaSessionTopBarState extends State<XiaSessionTopBar> {
   }
 
   Widget _iconButton(Widget icon, String tooltip, VoidCallback onPressed) {
-    return IconButton(
-      tooltip: tooltip,
-      padding: EdgeInsets.zero,
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-      onPressed: onPressed,
-      icon: icon,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.10),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withOpacity(0.12)),
+      ),
+      child: IconButton(
+        tooltip: tooltip,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+        onPressed: onPressed,
+        icon: icon,
+      ),
     );
   }
 
@@ -100,80 +106,92 @@ class _XiaSessionTopBarState extends State<XiaSessionTopBar> {
       key: const ValueKey('xia-session-bar'),
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _show,
-          child: Container(
-            height: 44,
-            decoration: BoxDecoration(
-              color: XiaColors.sessionSheet.withOpacity(0.96),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: AnimatedBuilder(
-              animation: widget.ffi.ffiModel,
-              builder: (context, _) {
-                final pi = widget.ffi.ffiModel.pi;
-                final displayCount = pi.displays.length;
-                final displayIndex = pi.currentDisplay;
-                return Row(
-                  children: [
-                    _iconButton(
-                      const Icon(Icons.arrow_back_rounded,
-                          size: 20, color: XiaColors.sessionText),
-                      translate('Exit session'),
-                      widget.onExit,
-                    ),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              _name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: XiaColors.sessionText,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
+          child: AnimatedBuilder(
+            animation: widget.ffi.ffiModel,
+            builder: (context, _) {
+              final pi = widget.ffi.ffiModel.pi;
+              final displayCount = pi.displays.length;
+              final displayIndex = pi.currentDisplay;
+              return Row(
+                children: [
+                  _iconButton(
+                    const Icon(Icons.arrow_back_rounded,
+                        size: 18, color: Colors.white),
+                    translate('Exit session'),
+                    widget.onExit,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        height: 34,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.10),
+                          borderRadius: BorderRadius.circular(17),
+                          border:
+                              Border.all(color: Colors.white.withOpacity(0.12)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                _name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          XiaQualityPill(
-                            ffi: widget.ffi,
-                            margin: EdgeInsets.zero,
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (displayCount > 1)
-                      _iconButton(
-                        Text(
-                          displayIndex >= 0
-                              ? '${displayIndex + 1}/$displayCount'
-                              : translate('All'),
-                          style: const TextStyle(
-                            color: XiaColors.sessionTextSecondary,
-                            fontSize: 12,
-                          ),
+                            const SizedBox(width: 8),
+                            XiaQualityPill(
+                              ffi: widget.ffi,
+                              height: 20,
+                              margin: EdgeInsets.zero,
+                            ),
+                          ],
                         ),
-                        translate('Switch display'),
-                        _switchDisplay,
                       ),
-                    _iconButton(
-                      const Icon(Icons.grid_view_rounded,
-                          size: 18, color: XiaColors.sessionText),
-                      translate('More'),
-                      () {
-                        _hide();
-                        widget.onMore();
-                      },
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (displayCount > 1) ...[
+                    _iconButton(
+                      Text(
+                        displayIndex >= 0
+                            ? '${displayIndex + 1}/$displayCount'
+                            : translate('All'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                        ),
+                      ),
+                      translate('Switch display'),
+                      _switchDisplay,
+                    ),
+                    const SizedBox(width: 8),
                   ],
-                );
-              },
-            ),
+                  _iconButton(
+                    const Icon(Icons.grid_view_rounded,
+                        size: 18, color: Colors.white),
+                    translate('More'),
+                    () {
+                      _hide();
+                      widget.onMore();
+                    },
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

@@ -50,6 +50,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
   String? _selectedId;
   _HomePage _page = _HomePage.home;
   String _heroImage = '';
+  String? _heroWallpaperPeerId;
+  bool _heroHasWallpaper = false;
   String? _hoveredRow;
   bool _demoVisible = false;
   Timer? _onlineTimer;
@@ -122,16 +124,15 @@ class _XiaHomePageState extends State<XiaHomePage> {
     );
     _abRefreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (gFFI.userModel.isLogin) {
-        unawaited(gFFI.abModel
-            .pullAb(force: ForcePullAb.current, quiet: true));
+        unawaited(gFFI.abModel.pullAb(force: ForcePullAb.current, quiet: true));
       }
     });
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _queryOnlineStatuses());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _queryOnlineStatuses());
   }
 
   void _queryOnlineStatuses() {
     final ids = _allPeers()
+        .where((peer) => !peer.accountDevice)
         .map((peer) => peer.id)
         .where((id) => id.isNotEmpty && id != _demoId)
         .toSet()
@@ -163,9 +164,6 @@ class _XiaHomePageState extends State<XiaHomePage> {
         continue;
       }
       if (localId.isNotEmpty && peer.id == localId) {
-        continue;
-      }
-      if (_isIosPeer(peer)) {
         continue;
       }
       if (seen.add(peer.id)) {
@@ -238,7 +236,12 @@ class _XiaHomePageState extends State<XiaHomePage> {
     bool isViewCamera = false,
   }) {
     if (peer.id == _demoId) {
-      xiaToast(translate('Demo devices are for preview only. Please add a real device.'));
+      xiaToast(translate(
+          'Demo devices are for preview only. Please add a real device.'));
+      return;
+    }
+    if (_isIosPeer(peer)) {
+      _showPeerInfo(peer);
       return;
     }
     final secret = _inAddressBook(peer) ? xiaAccountDevicePassword() : '';
@@ -294,8 +297,10 @@ class _XiaHomePageState extends State<XiaHomePage> {
         ],
       ),
       actions: [
-        xiaDialogTextButton(translate('Cancel'), () => Navigator.of(context).pop(false)),
-        xiaDialogFilledButton(translate('Connect'), () => Navigator.of(context).pop(true)),
+        xiaDialogTextButton(
+            translate('Cancel'), () => Navigator.of(context).pop(false)),
+        xiaDialogFilledButton(
+            translate('Connect'), () => Navigator.of(context).pop(true)),
       ],
     );
     final id = idController.text.replaceAll(' ', '').trim();
@@ -374,7 +379,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
       ),
       actions: [
         xiaDialogTextButton(translate('Copy ID'), _copyId),
-        xiaDialogFilledButton(translate('Close'), () => Navigator.of(context).pop()),
+        xiaDialogFilledButton(
+            translate('Close'), () => Navigator.of(context).pop()),
       ],
     );
   }
@@ -392,7 +398,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
       rows.add(_notificationRow(
         icon: Icons.shield_outlined,
         title: translate('System permissions not fully granted'),
-        message: translate('Screen Recording, Accessibility, or Input Monitoring is off. Remote control may not work.'),
+        message: translate(
+            'Screen Recording, Accessibility, or Input Monitoring is off. Remote control may not work.'),
         actionLabel: translate('Configure'),
         onTap: () {
           Navigator.of(context).pop();
@@ -404,8 +411,13 @@ class _XiaHomePageState extends State<XiaHomePage> {
       final needInstall = !bind.mainIsInstalledDaemon(prompt: false);
       rows.add(_notificationRow(
         icon: Icons.dns_outlined,
-        title: needInstall ? translate('Service not installed') : translate('Service stopped'),
-        message: needInstall ? translate('Install it to let this Mac receive remote connections.') : translate('Start the service to receive remote connections.'),
+        title: needInstall
+            ? translate('Service not installed')
+            : translate('Service stopped'),
+        message: needInstall
+            ? translate(
+                'Install it to let this Mac receive remote connections.')
+            : translate('Start the service to receive remote connections.'),
         actionLabel: needInstall ? translate('Install') : translate('Start'),
         onTap: () async {
           Navigator.of(context).pop();
@@ -422,7 +434,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
       rows.add(_notificationRow(
         icon: Icons.person_outline,
         title: translate('Not signed in'),
-        message: translate('Sign in to sync your account devices automatically; no manual ID entry needed.'),
+        message: translate(
+            'Sign in to sync your account devices automatically; no manual ID entry needed.'),
         actionLabel: translate('Login'),
         onTap: () {
           Navigator.of(context).pop();
@@ -437,11 +450,13 @@ class _XiaHomePageState extends State<XiaHomePage> {
           ? XiaEmptyState(
               icon: Icons.notifications_none_rounded,
               title: translate('No notifications'),
-              message: translate('System permissions, the service, and your account are all in order.'),
+              message: translate(
+                  'System permissions, the service, and your account are all in order.'),
             )
           : Column(mainAxisSize: MainAxisSize.min, children: rows),
       actions: [
-        xiaDialogFilledButton(translate('Close'), () => Navigator.of(context).pop()),
+        xiaDialogFilledButton(
+            translate('Close'), () => Navigator.of(context).pop()),
       ],
     );
   }
@@ -508,13 +523,21 @@ class _XiaHomePageState extends State<XiaHomePage> {
       _heroImage.isNotEmpty && File(_heroImage).existsSync();
 
   BoxDecoration _heroDecoration() {
-    final ImageProvider<Object> image = _hasHeroImage
-        ? FileImage(File(_heroImage)) as ImageProvider<Object>
-        : const AssetImage('assets/hero.jpg') as ImageProvider<Object>;
+    final radius = BorderRadius.circular(XiaRadius.hero);
+    if (!_hasHeroImage) {
+      return BoxDecoration(
+        borderRadius: radius,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF4C86FF), Color(0xFF2255D8)],
+        ),
+      );
+    }
     return BoxDecoration(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: radius,
       image: DecorationImage(
-        image: image,
+        image: FileImage(File(_heroImage)),
         fit: BoxFit.cover,
       ),
     );
@@ -578,13 +601,12 @@ class _XiaHomePageState extends State<XiaHomePage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final sidebarWidth =
-                (constraints.maxWidth * 0.243).clamp(240.0, 400.0).toDouble();
+                (constraints.maxWidth * 0.17).clamp(240.0, 300.0).toDouble();
             return Container(
               color: XiaColors.background,
               child: Row(
                 children: [
-                  SizedBox(
-                      width: sidebarWidth, child: _buildSidebar(context)),
+                  SizedBox(width: sidebarWidth, child: _buildSidebar(context)),
                   VerticalDivider(width: 1, color: XiaTheme.divider),
                   Expanded(child: _buildMain(context)),
                 ],
@@ -619,28 +641,31 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onPanStart: (_) => windowManager.startDragging(),
-                  child: const SizedBox(
-                      height: 52, width: double.infinity),
+                  child: const SizedBox(height: 52, width: double.infinity),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                   child: XiaSearchField(
                     controller: _searchController,
                     focusNode: _searchFocus,
-                    hint: isMacOS ? translate('Search devices (⌘K)') : translate('Search devices (Ctrl+K)'),
+                    hint: isMacOS
+                        ? translate('Search devices (⌘K)')
+                        : translate('Search devices (Ctrl+K)'),
                   ),
                 ),
                 _sectionHeader(translate('My devices'), Icons.devices_other,
                     count: all.isEmpty ? null : all.length),
                 if (all.isEmpty)
-                  _sideHint(translate('No devices yet. Click + in the top-right to add one.'))
+                  _sideHint(translate(
+                      'No devices yet. Click + in the top-right to add one.'))
                 else if (visible.isEmpty)
                   _sideHint(translate('No matching devices'))
                 else
                   for (final peer in visible) _deviceRow(peer, selected),
                 _allDevicesRow(),
                 const SizedBox(height: 12),
-                _sectionHeader(translate('Remote assistance'), Icons.support_agent),
+                _sectionHeader(
+                    translate('Remote assistance'), Icons.support_agent),
                 _assistRow(
                   Icons.add_to_queue,
                   translate('Start assisting'),
@@ -718,8 +743,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
   }
 
   Widget _deviceRow(Peer peer, Peer? selected) {
-    final isSelected =
-        _page == _HomePage.home && selected?.id == peer.id;
+    final isSelected = _page == _HomePage.home && selected?.id == peer.id;
     final isHovered = _hoveredRow == peer.id;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -757,21 +781,25 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: peer.online
-                      ? XiaColors.primarySoft
-                      : XiaColors.hover,
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Icon(
-                  XiaPeerPlatformIcon.iconFor(peer.platform),
-                  size: 15,
-                  color: peer.online
-                      ? XiaColors.primary
-                      : XiaColors.textTertiary,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  width: 34,
+                  height: 24,
+                  child: XiaWallpaperLayer(
+                    peerId: peer.id,
+                    fallback: ColoredBox(
+                      color:
+                          peer.online ? XiaColors.primarySoft : XiaColors.hover,
+                      child: Icon(
+                        XiaPeerPlatformIcon.iconFor(peer.platform),
+                        size: 14,
+                        color: peer.online
+                            ? XiaColors.primary
+                            : XiaColors.textTertiary,
+                      ),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 9),
@@ -862,8 +890,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 style: TextStyle(
                   color: isSelected ? XiaTheme.accent : XiaTheme.textPrimary,
                   fontSize: 13,
-                  fontWeight:
-                      isSelected ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
             ],
@@ -912,8 +939,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 style: TextStyle(
                   color: selected ? XiaTheme.accent : XiaTheme.textPrimary,
                   fontSize: 13,
-                  fontWeight:
-                      selected ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
             ],
@@ -944,10 +970,10 @@ class _XiaHomePageState extends State<XiaHomePage> {
               _buildTopBar(context, selected, pageTitle: pageTitle),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(38, 28, 38, 28),
+                  padding: const EdgeInsets.fromLTRB(32, 24, 32, 32),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 960),
+                      constraints: const BoxConstraints(maxWidth: 1120),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -971,8 +997,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
       return const SizedBox.shrink();
     }
     final installed = bind.mainIsInstalledDaemon(prompt: false);
-    final stopped =
-        bind.mainGetOptionSync(key: 'stop-service') == 'Y';
+    final stopped = bind.mainGetOptionSync(key: 'stop-service') == 'Y';
     if (installed && !stopped) {
       return const SizedBox.shrink();
     }
@@ -994,7 +1019,9 @@ class _XiaHomePageState extends State<XiaHomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  needInstall ? translate('Install service') : translate('Service stopped'),
+                  needInstall
+                      ? translate('Install service')
+                      : translate('Service stopped'),
                   style: TextStyle(
                     color: XiaTheme.textPrimary,
                     fontSize: 15,
@@ -1004,8 +1031,10 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 const SizedBox(height: 3),
                 Text(
                   needInstall
-                      ? translate('Install it to let this Mac receive remote connections from phones and other devices')
-                      : translate('Start the service to receive remote connections.'),
+                      ? translate(
+                          'Install it to let this Mac receive remote connections from phones and other devices')
+                      : translate(
+                          'Start the service to receive remote connections.'),
                   style: TextStyle(
                     color: XiaTheme.textSecondary,
                     fontSize: 12,
@@ -1031,7 +1060,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
-            child: Text(needInstall ? translate('Install') : translate('Start')),
+            child:
+                Text(needInstall ? translate('Install') : translate('Start')),
           ),
         ],
       ),
@@ -1070,7 +1100,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
               minimumSize: const Size(0, 32),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: Text(translate('All devices'), style: TextStyle(fontSize: 12)),
+            child:
+                Text(translate('All devices'), style: TextStyle(fontSize: 12)),
           ),
         ),
         if (peers.isEmpty)
@@ -1084,7 +1115,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    translate('No recent connections. Enter a device ID or pick a device on the left to start.'),
+                    translate(
+                        'No recent connections. Enter a device ID or pick a device on the left to start.'),
                     style: TextStyle(
                       color: XiaColors.textSecondary,
                       fontSize: 13,
@@ -1093,14 +1125,147 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 ),
                 TextButton(
                   onPressed: () => _showQuickConnect(),
-                  child: Text(translate('Enter ID'), style: TextStyle(fontSize: 13)),
+                  child: Text(translate('Enter ID'),
+                      style: TextStyle(fontSize: 13)),
                 ),
               ],
             ),
           )
         else
-          for (final peer in peers) _recentRow(peer),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final shown = peers.take(3).toList();
+              if (constraints.maxWidth < 640) {
+                return Column(
+                  children: [for (final peer in shown) _recentRow(peer)],
+                );
+              }
+              final cardWidth = (constraints.maxWidth - 24) / 3;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < shown.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 12),
+                    SizedBox(width: cardWidth, child: _recentCard(shown[i])),
+                  ],
+                ],
+              );
+            },
+          ),
       ],
+    );
+  }
+
+  Widget _recentCard(Peer peer) {
+    final hovered = _hoveredRow == 'recent:${peer.id}';
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hoveredRow = 'recent:${peer.id}'),
+      onExit: (_) {
+        if (_hoveredRow == 'recent:${peer.id}') {
+          setState(() => _hoveredRow = null);
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() {
+          _page = _HomePage.home;
+          _selectedId = peer.id;
+        }),
+        child: Container(
+          height: 160,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: XiaColors.surface,
+            borderRadius: BorderRadius.circular(XiaRadius.lg),
+            border: Border.all(color: XiaColors.border),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0A18212B),
+                blurRadius: 16,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Material(
+            color: hovered ? XiaColors.hoverTint : Colors.transparent,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 96,
+                  child: XiaWallpaperLayer(
+                    peerId: peer.id,
+                    fallback: ColoredBox(
+                      color: XiaColors.primarySoft,
+                      child: Icon(
+                        XiaPeerPlatformIcon.iconFor(peer.platform),
+                        size: 30,
+                        color: XiaColors.primary,
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              xiaPeerName(peer),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: XiaColors.textPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.chevron_right,
+                              size: 16, color: XiaColors.textTertiary),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: peer.online
+                                  ? XiaColors.success
+                                  : XiaColors.offline,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              '${translate(peer.online ? 'Online' : 'Offline')} · ${peer.platform.isEmpty ? peer.id : peer.platform}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: peer.online
+                                    ? XiaColors.success
+                                    : XiaColors.textTertiary,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1179,77 +1344,43 @@ class _XiaHomePageState extends State<XiaHomePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         XiaSectionTitle(translate('Quick tools')),
-        XiaCard(
-          bordered: true,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(XiaRadius.lg),
-            child: Row(
-              children: [
-                _toolTile(Icons.add_rounded, translate('Add device'),
-                    () => _showQuickConnect()),
-                _actionDivider(),
-                _toolTile(
-                  Icons.swap_horiz,
-                  translate('File transfer'),
-                  () => _showQuickConnect(isFileTransfer: true),
-                ),
-                _actionDivider(),
-                _toolTile(
-                  Icons.support_agent,
-                  translate('Remote assistance'),
-                  () => setState(() => _page = _HomePage.assist),
-                ),
-                _actionDivider(),
-                _toolTile(
-                  Icons.help_outline_rounded,
-                  translate('Help and feedback'),
-                  () =>
-                      unawaited(launchUrlString('https://rustdesk.com/docs/')),
-                ),
-              ],
+        Row(
+          children: [
+            Expanded(
+              child: _XiaActionChip(
+                icon: Icons.add_rounded,
+                label: translate('Add device'),
+                onTap: _showQuickConnect,
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _XiaActionChip(
+                icon: Icons.swap_horiz,
+                label: translate('File transfer'),
+                onTap: () => _showQuickConnect(isFileTransfer: true),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _XiaActionChip(
+                icon: Icons.support_agent,
+                label: translate('Remote assistance'),
+                onTap: () => setState(() => _page = _HomePage.assist),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _XiaActionChip(
+                icon: Icons.help_outline_rounded,
+                label: translate('Help and feedback'),
+                onTap: () =>
+                    unawaited(launchUrlString('https://rustdesk.com/docs/')),
+              ),
+            ),
+          ],
         ),
       ],
-    );
-  }
-
-  Widget _toolTile(IconData icon, String label, VoidCallback onTap) {
-    final hovered = _hoveredRow == 'tool:$label';
-    return Expanded(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hoveredRow = 'tool:$label'),
-        onExit: (_) {
-          if (_hoveredRow == 'tool:$label') {
-            setState(() => _hoveredRow = null);
-          }
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            color: hovered ? XiaColors.hoverTint : Colors.transparent,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Column(
-              children: [
-                Icon(icon, size: 22, color: XiaColors.primary),
-                const SizedBox(height: 7),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: XiaColors.textPrimary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -1317,7 +1448,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
         const SizedBox(height: 22),
         _groupHeader(translate('Phones/tablets: {${mobiles.length}}')),
         if (mobiles.isEmpty)
-          _groupHint(translate('No phones or tablets yet. Sign in and sync your account to see them here.'))
+          _groupHint(translate(
+              'No phones or tablets yet. Sign in and sync your account to see them here.'))
         else
           Wrap(
             spacing: 12,
@@ -1329,10 +1461,16 @@ class _XiaHomePageState extends State<XiaHomePage> {
                   id: peer.id,
                   online: peer.online,
                   icon: XiaPeerPlatformIcon.iconFor(peer.platform),
-                  onTap: () => setState(() {
-                    _page = _HomePage.home;
-                    _selectedId = peer.id;
-                  }),
+                  onTap: () {
+                    if (_isIosPeer(peer)) {
+                      _showPeerInfo(peer);
+                      return;
+                    }
+                    setState(() {
+                      _page = _HomePage.home;
+                      _selectedId = peer.id;
+                    });
+                  },
                   onInfo: () => _showPeerInfo(peer),
                 ),
             ],
@@ -1392,8 +1530,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
                     error,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: XiaColors.textSecondary, fontSize: 12),
+                    style:
+                        TextStyle(color: XiaColors.textSecondary, fontSize: 12),
                   ),
                 ],
               ),
@@ -1401,7 +1539,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
             TextButton(
               onPressed: () => unawaited(
                   gFFI.abModel.pullAb(force: ForcePullAb.current, quiet: true)),
-              child: Text(translate('Try again'), style: TextStyle(fontSize: 13)),
+              child:
+                  Text(translate('Try again'), style: TextStyle(fontSize: 13)),
             ),
           ],
         ),
@@ -1582,16 +1721,15 @@ class _XiaHomePageState extends State<XiaHomePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('ID: ${peer.id}',
-              style: TextStyle(
-                  color: XiaColors.textSecondary, fontSize: 13)),
+              style: TextStyle(color: XiaColors.textSecondary, fontSize: 13)),
           const SizedBox(height: 6),
           Text(translate('Platform: {${peer.platform}}'),
-              style: TextStyle(
-                  color: XiaColors.textSecondary, fontSize: 13)),
+              style: TextStyle(color: XiaColors.textSecondary, fontSize: 13)),
           const SizedBox(height: 6),
-          Text(translate('Status: {${translate(peer.online ? 'Online' : 'Offline')}}'),
-              style: TextStyle(
-                  color: XiaColors.textSecondary, fontSize: 13)),
+          Text(
+              translate(
+                  'Status: {${translate(peer.online ? 'Online' : 'Offline')}}'),
+              style: TextStyle(color: XiaColors.textSecondary, fontSize: 13)),
         ],
       ),
       actions: [
@@ -1643,7 +1781,14 @@ class _XiaHomePageState extends State<XiaHomePage> {
     }
     var deleted = false;
     if (inAddressBook) {
-      deleted = await gFFI.abModel.deletePeers([id]);
+      if (peer.accountDevice) {
+        deleted = await xiaUnbindAccountDevice(id);
+        if (deleted) {
+          await gFFI.abModel.pullAb(force: ForcePullAb.current, quiet: true);
+        }
+      } else {
+        deleted = await gFFI.abModel.deletePeers([id]);
+      }
     } else {
       await bind.mainRemovePeer(id: id);
       bind.mainLoadRecentPeers();
@@ -1694,8 +1839,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
                   Switch(
                     value: _allowAssist,
                     activeColor: XiaTheme.accent,
-                    onChanged: (value) =>
-                        setState(() => _allowAssist = value),
+                    onChanged: (value) => setState(() => _allowAssist = value),
                   ),
                 ],
               ),
@@ -1743,25 +1887,22 @@ class _XiaHomePageState extends State<XiaHomePage> {
                               XiaMenuItem(
                                 value: option.$1,
                                 label: option.$2,
-                                selected:
-                                    gFFI.serverModel.verificationMethod ==
-                                        option.$1,
+                                selected: gFFI.serverModel.verificationMethod ==
+                                    option.$1,
                               ),
                           ],
                           onSelected: _setVerificationMethod,
-                          child: _AssistMethodTrigger(label: _verificationLabel),
+                          child:
+                              _AssistMethodTrigger(label: _verificationLabel),
                         ),
                         const SizedBox(height: 6),
                         Row(
                           children: [
                             ValueListenableBuilder<TextEditingValue>(
-                              valueListenable:
-                                  gFFI.serverModel.serverPasswd,
+                              valueListenable: gFFI.serverModel.serverPasswd,
                               builder: (context, value, child) {
                                 return Text(
-                                  _showAssistPassword
-                                      ? value.text
-                                      : '••••••••',
+                                  _showAssistPassword ? value.text : '••••••••',
                                   style: TextStyle(
                                     color: XiaTheme.textPrimary,
                                     fontSize: 22,
@@ -1776,8 +1917,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
                               icon: Icons.visibility_outlined,
                               iconSize: 20,
                               size: 34,
-                              onTap: () => setState(() => _showAssistPassword =
-                                  !_showAssistPassword),
+                              onTap: () => setState(() =>
+                                  _showAssistPassword = !_showAssistPassword),
                             ),
                             XiaHoverIconButton(
                               key: _assistGearKey,
@@ -1791,8 +1932,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
                               label: translate('Copy and share'),
                               onTap: _copyAssist,
                               height: 36,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 14),
                             ),
                           ],
                         ),
@@ -1827,7 +1968,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
               ),
               const SizedBox(height: 8),
               Text(
-                translate("Start remote control with another device's ID and verification code"),
+                translate(
+                    "Start remote control with another device's ID and verification code"),
                 style: TextStyle(
                   color: XiaTheme.textSecondary,
                   fontSize: 13,
@@ -1965,16 +2107,15 @@ class _XiaHomePageState extends State<XiaHomePage> {
       title: bind.mainGetAppNameSync(),
       message: translate('Version {$version}'),
       actions: [
-        xiaDialogFilledButton(translate('Close'), () => Navigator.of(context).pop()),
+        xiaDialogFilledButton(
+            translate('Close'), () => Navigator.of(context).pop()),
       ],
     );
   }
 
   Future<void> _showAssistGearMenu() async {
-    final box =
-        _assistGearKey.currentContext?.findRenderObject() as RenderBox?;
-    final offset =
-        box?.localToGlobal(Offset.zero) ?? const Offset(200, 200);
+    final box = _assistGearKey.currentContext?.findRenderObject() as RenderBox?;
+    final offset = box?.localToGlobal(Offset.zero) ?? const Offset(200, 200);
     final anchor = box == null
         ? const Rect.fromLTWH(200, 200, 0, 0)
         : Rect.fromLTWH(offset.dx, offset.dy, box.size.width, box.size.height);
@@ -2074,10 +2215,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
   Widget _buildFavorites(BuildContext context) {
     final localId = _localId;
     final favorites = gFFI.favoritePeersModel.peers
-        .where((p) =>
-            p.id.isNotEmpty &&
-            (localId.isEmpty || p.id != localId) &&
-            !_isIosPeer(p))
+        .where((p) => p.id.isNotEmpty && (localId.isEmpty || p.id != localId))
         .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2085,13 +2223,11 @@ class _XiaHomePageState extends State<XiaHomePage> {
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
-            onPressed: () =>
-                setState(() => _page = _HomePage.allDevices),
+            onPressed: () => setState(() => _page = _HomePage.allDevices),
             style: TextButton.styleFrom(
               backgroundColor: XiaColors.hover,
               foregroundColor: XiaTheme.textSecondary,
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
             child: Text(translate('Add favorite device')),
           ),
@@ -2140,10 +2276,16 @@ class _XiaHomePageState extends State<XiaHomePage> {
                   id: peer.id,
                   online: peer.online,
                   icon: XiaPeerPlatformIcon.iconFor(peer.platform),
-                  onTap: () => setState(() {
-                    _page = _HomePage.home;
-                    _selectedId = peer.id;
-                  }),
+                  onTap: () {
+                    if (_isIosPeer(peer)) {
+                      _showPeerInfo(peer);
+                      return;
+                    }
+                    setState(() {
+                      _page = _HomePage.home;
+                      _selectedId = peer.id;
+                    });
+                  },
                   onInfo: () => _showPeerInfo(peer),
                 ),
             ],
@@ -2157,8 +2299,13 @@ class _XiaHomePageState extends State<XiaHomePage> {
     Peer? selected, {
     String? pageTitle,
   }) {
-    final online = selected?.online ??
-        gFFI.serverModel.serverId.text.isNotEmpty;
+    final all = _allPeers();
+    final onlineCount = all.where((p) => p.online).length;
+    final subtitle = pageTitle != null
+        ? null
+        : selected == null
+            ? '${translate('Online')} $onlineCount · ${translate('All devices')} ${all.length}'
+            : '${translate(selected.online ? 'Online' : 'Offline')}${selected.platform.isEmpty ? '' : ' · ${selected.platform}'}';
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onPanStart: (_) => windowManager.startDragging(),
@@ -2167,251 +2314,255 @@ class _XiaHomePageState extends State<XiaHomePage> {
           : () => toggleMaximize(true)
               .then((value) => stateGlobal.setMaximized(value)),
       child: Container(
-      height: 52,
-      padding: EdgeInsets.only(left: 24, right: isMacOS ? 24 : 8),
-      decoration: BoxDecoration(
-        color: XiaColors.surface,
-        border: Border(bottom: BorderSide(color: XiaTheme.divider)),
-      ),
-      child: Row(
-        children: [
-          if (pageTitle == null) ...[
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF111827),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Row(
+        height: 68,
+        padding: EdgeInsets.only(left: 32, right: isMacOS ? 24 : 12),
+        decoration: const BoxDecoration(color: Colors.transparent),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color:
-                          online ? XiaTheme.online : XiaTheme.offline,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    online ? translate('Online') : translate('Offline'),
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 14),
-          ],
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    pageTitle ??
-                        (selected == null
-                            ? translate('My devices')
-                            : xiaPeerName(selected)),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: XiaTheme.textPrimary,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (pageTitle == null)
-                  XiaMenuButton<String>(
-                    width: 180,
-                    icon: Icons.more_vert,
-                    onSelected: (value) {
-                      if (selected == null) {
-                        return;
-                      }
-                      switch (value) {
-                        case 'refresh':
-                          bind.mainLoadRecentPeers();
-                          if (gFFI.abModel.currentAbPeers
-                              .any((peer) => peer.id == selected.id)) {
-                            unawaited(gFFI.abModel.pullAb(
-                                force: ForcePullAb.current, quiet: true));
-                          }
-                          break;
-                        case 'rename':
-                          unawaited(_renamePeer(selected));
-                          break;
-                        case 'delete':
-                          unawaited(_deletePeer(selected));
-                          break;
-                      }
-                    },
-                    entriesBuilder: (context) => [
-                      XiaMenuItem(
-                        value: 'refresh',
-                        label: translate('Refresh devices'),
-                        icon: Icons.refresh,
-                      ),
-                      XiaMenuItem(
-                        value: 'rename',
-                        label: translate('Rename'),
-                        icon: Icons.drive_file_rename_outline,
-                      ),
-                      XiaMenuItem(
-                        value: 'delete',
-                        label: translate('Delete device'),
-                        icon: Icons.delete_outline,
-                        danger: true,
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              _HoverCircle(
-                icon: Icons.notifications_none,
-                onTap: _showNotifications,
-              ),
-              if (_needsPermissions || _daemonProblem)
-                Positioned(
-                  right: 2,
-                  top: 2,
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: XiaColors.warning,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(width: 8),
-          Obx(() {
-            final loggedIn = gFFI.userModel.isLogin;
-            final label =
-                loggedIn ? gFFI.userModel.displayNameOrUserName : translate('Login / Register');
-            return Material(
-              color: Colors.transparent,
-              child: InkWell(
-                hoverColor: XiaColors.hoverTint,
-                borderRadius: BorderRadius.circular(999),
-                onTap: () => xiaAccountDialog(context),
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: loggedIn ? XiaTheme.accentSoft : XiaColors.surface,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: XiaTheme.divider),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  Row(
                     children: [
-                      Icon(
-                        loggedIn ? Icons.person : Icons.person_outline,
-                        size: 17,
-                        color: XiaTheme.accent,
-                      ),
-                      const SizedBox(width: 6),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 110),
+                      Flexible(
                         child: Text(
-                          label,
+                          pageTitle ??
+                              (selected == null
+                                  ? translate('My devices')
+                                  : xiaPeerName(selected)),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: XiaTheme.textPrimary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
                           ),
                         ),
                       ),
+                      if (pageTitle == null)
+                        XiaMenuButton<String>(
+                          width: 180,
+                          icon: Icons.more_vert,
+                          onSelected: (value) {
+                            if (selected == null) {
+                              return;
+                            }
+                            switch (value) {
+                              case 'refresh':
+                                bind.mainLoadRecentPeers();
+                                if (gFFI.abModel.currentAbPeers
+                                    .any((peer) => peer.id == selected.id)) {
+                                  unawaited(gFFI.abModel.pullAb(
+                                      force: ForcePullAb.current, quiet: true));
+                                }
+                                break;
+                              case 'rename':
+                                unawaited(_renamePeer(selected));
+                                break;
+                              case 'delete':
+                                unawaited(_deletePeer(selected));
+                                break;
+                            }
+                          },
+                          entriesBuilder: (context) => [
+                            XiaMenuItem(
+                              value: 'refresh',
+                              label: translate('Refresh devices'),
+                              icon: Icons.refresh,
+                            ),
+                            XiaMenuItem(
+                              value: 'rename',
+                              label: translate('Rename'),
+                              icon: Icons.drive_file_rename_outline,
+                            ),
+                            XiaMenuItem(
+                              value: 'delete',
+                              label: translate('Delete device'),
+                              icon: Icons.delete_outline,
+                              danger: true,
+                            ),
+                          ],
+                        ),
                     ],
                   ),
-                ),
+                  if (subtitle != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: XiaTheme.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-            );
-          }),
-          const SizedBox(width: 4),
-          XiaMenuButton<String>(
-            tooltip: translate('Settings'),
-            width: 224,
-            child: const _CircleSurface(icon: Icons.settings_outlined),
-            onSelected: (value) {
-              switch (value) {
-                case 'settings':
-                  _showSettingsDialog();
-                  break;
-                case 'help':
-                  unawaited(launchUrlString('https://rustdesk.com/docs/'));
-                  break;
-                case 'about':
-                  _showAboutDialog();
-                  break;
-                case 'logout':
-                  unawaited(_logout());
-                  break;
-                case 'check-update':
-                  checkUpdate();
-                  break;
-                case 'local':
-                  _showLocalInfo();
-                  break;
-                case 'hero':
-                  _pickHeroImage();
-                  break;
-                case 'hero-reset':
-                  _resetHeroImage();
-                  break;
-                case 'demo':
-                  setState(() => _demoVisible = !_demoVisible);
-                  break;
-              }
-            },
-            entriesBuilder: (context) => [
-              _menuItem('settings', Icons.settings_outlined, translate('Settings')),
-              _menuItem('help', Icons.help_outline, translate('Help and feedback')),
-              _menuItem('about', Icons.info_outline, translate('About')),
-              if (gFFI.userModel.isLogin)
-                _menuItem('logout', Icons.logout, translate('Sign out')),
-              _menuItem(
-                'check-update',
-                Icons.system_update_alt,
-                translate('Check for updates'),
-              ),
-              const XiaMenuDivider<String>(),
-              _menuItem(
-                'demo',
-                _demoVisible
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                _demoVisible ? translate('Hide demo devices') : translate('Show demo devices'),
-              ),
-              _menuItem('local', Icons.computer_outlined, translate('Local device info')),
-              _menuItem('hero', Icons.image_outlined, translate('Change background image')),
-              if (_heroImage.isNotEmpty)
-                _menuItem(
-                  'hero-reset',
-                  Icons.hide_image_outlined,
-                  translate('Reset background'),
-                ),
-            ],
-          ),
-          if (!isMacOS && !kUseCompatibleUiMode) ...[
-            const SizedBox(width: 10),
-            XiaWindowControls(
-              isMainWindow: true,
-              iconColor: XiaTheme.textSecondary,
             ),
+            if (pageTitle == null) ...[
+              XiaPillButton(
+                label: translate('Add device'),
+                icon: Icons.add,
+                height: 36,
+                onPressed: _showQuickConnect,
+              ),
+              const SizedBox(width: 10),
+            ],
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                _HoverCircle(
+                  icon: Icons.notifications_none,
+                  onTap: _showNotifications,
+                ),
+                if (_needsPermissions || _daemonProblem)
+                  Positioned(
+                    right: 2,
+                    top: 2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: XiaColors.warning,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(width: 8),
+            Obx(() {
+              final loggedIn = gFFI.userModel.isLogin;
+              final label = loggedIn
+                  ? gFFI.userModel.displayNameOrUserName
+                  : translate('Login / Register');
+              return Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  hoverColor: XiaColors.hoverTint,
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => xiaAccountDialog(context),
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: loggedIn ? XiaTheme.accentSoft : XiaColors.surface,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: XiaTheme.divider),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          loggedIn ? Icons.person : Icons.person_outline,
+                          size: 17,
+                          color: XiaTheme.accent,
+                        ),
+                        const SizedBox(width: 6),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 110),
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: XiaTheme.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+            const SizedBox(width: 4),
+            XiaMenuButton<String>(
+              tooltip: translate('Settings'),
+              width: 224,
+              child: const _CircleSurface(icon: Icons.settings_outlined),
+              onSelected: (value) {
+                switch (value) {
+                  case 'settings':
+                    _showSettingsDialog();
+                    break;
+                  case 'help':
+                    unawaited(launchUrlString('https://rustdesk.com/docs/'));
+                    break;
+                  case 'about':
+                    _showAboutDialog();
+                    break;
+                  case 'logout':
+                    unawaited(_logout());
+                    break;
+                  case 'check-update':
+                    checkUpdate();
+                    break;
+                  case 'local':
+                    _showLocalInfo();
+                    break;
+                  case 'hero':
+                    _pickHeroImage();
+                    break;
+                  case 'hero-reset':
+                    _resetHeroImage();
+                    break;
+                  case 'demo':
+                    setState(() => _demoVisible = !_demoVisible);
+                    break;
+                }
+              },
+              entriesBuilder: (context) => [
+                _menuItem(
+                    'settings', Icons.settings_outlined, translate('Settings')),
+                _menuItem(
+                    'help', Icons.help_outline, translate('Help and feedback')),
+                _menuItem('about', Icons.info_outline, translate('About')),
+                if (gFFI.userModel.isLogin)
+                  _menuItem('logout', Icons.logout, translate('Sign out')),
+                _menuItem(
+                  'check-update',
+                  Icons.system_update_alt,
+                  translate('Check for updates'),
+                ),
+                const XiaMenuDivider<String>(),
+                _menuItem(
+                  'demo',
+                  _demoVisible
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  _demoVisible
+                      ? translate('Hide demo devices')
+                      : translate('Show demo devices'),
+                ),
+                _menuItem('local', Icons.computer_outlined,
+                    translate('Local device info')),
+                _menuItem('hero', Icons.image_outlined,
+                    translate('Change background image')),
+                if (_heroImage.isNotEmpty)
+                  _menuItem(
+                    'hero-reset',
+                    Icons.hide_image_outlined,
+                    translate('Reset background'),
+                  ),
+              ],
+            ),
+            if (!isMacOS && !kUseCompatibleUiMode) ...[
+              const SizedBox(width: 10),
+              XiaWindowControls(
+                isMainWindow: true,
+                iconColor: XiaTheme.textSecondary,
+              ),
+            ],
           ],
-        ],
-      ),
+        ),
       ),
     );
   }
@@ -2431,33 +2582,66 @@ class _XiaHomePageState extends State<XiaHomePage> {
 
   Widget _buildHero(BuildContext context, Peer peer) {
     return Container(
-      height: 240,
+      height: 252,
       width: double.infinity,
       decoration: _heroDecoration(),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(XiaRadius.hero),
         child: Stack(
+          fit: StackFit.expand,
           children: [
+            XiaWallpaperLayer(
+              peerId: peer.id,
+              fallback: const SizedBox.shrink(),
+              fit: BoxFit.cover,
+              onAvailabilityChanged: (available) {
+                if (!mounted) return;
+                if (_heroWallpaperPeerId == peer.id &&
+                    _heroHasWallpaper == available) {
+                  return;
+                }
+                setState(() {
+                  _heroWallpaperPeerId = peer.id;
+                  _heroHasWallpaper = available;
+                });
+              },
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.32, 1],
+                  colors: [Colors.transparent, Color(0xB3000000)],
+                ),
+              ),
+            ),
             Positioned(
-              right: -24,
-              bottom: -34,
-              child: Icon(
-                XiaPeerPlatformIcon.iconFor(peer.platform),
-                size: 310,
-                color: Colors.white.withOpacity(0.10),
+              left: 16,
+              top: 16,
+              child: _heroOnlinePill(peer),
+            ),
+            if (_heroWallpaperPeerId == peer.id && _heroHasWallpaper)
+              Positioned(
+                top: 14,
+                right: 14,
+                child: Material(
+                  color: Colors.black.withOpacity(0.32),
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => unawaited(
+                        showXiaWallpaperPreviewForPeer(context, peer.id)),
+                    child: const Padding(
+                      padding: EdgeInsets.all(7),
+                      child:
+                          Icon(Icons.fullscreen, size: 21, color: Colors.white),
+                    ),
+                  ),
+                ),
               ),
-            ),
-            Positioned.fill(
-              child: XiaWallpaperLayer(
-                peerId: peer.id,
-                fallback: const SizedBox.shrink(),
-              ),
-            ),
-            const Positioned.fill(
-              child: ColoredBox(color: Colors.black26),
-            ),
             Padding(
-              padding: const EdgeInsets.all(26),
+              padding: const EdgeInsets.all(22),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -2475,41 +2659,23 @@ class _XiaHomePageState extends State<XiaHomePage> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 24,
+                                fontSize: 22,
                                 fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
                                 shadows: [
-                                  Shadow(blurRadius: 8, color: Colors.black45)
+                                  Shadow(blurRadius: 10, color: Colors.black45)
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 7),
-                            Row(
-                              children: [
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: peer.online
-                                        ? XiaColors.success
-                                        : Colors.white54,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    peer.platform.isEmpty
-                                        ? (peer.online ? translate('Online') : translate('Offline'))
-                                        : '${translate(peer.online ? 'Online' : 'Offline')} · ${peer.platform}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            const SizedBox(height: 6),
+                            Text(
+                              '${peer.id}${peer.platform.isEmpty ? '' : ' · ${peer.platform}'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12.5,
+                              ),
                             ),
                           ],
                         ),
@@ -2523,6 +2689,38 @@ class _XiaHomePageState extends State<XiaHomePage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _heroOnlinePill(Peer peer) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.92),
+        borderRadius: BorderRadius.circular(XiaRadius.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: peer.online ? XiaColors.success : XiaColors.offline,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            translate(peer.online ? 'Online' : 'Offline'),
+            style: TextStyle(
+              color: XiaColors.textPrimary,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2560,8 +2758,10 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 const SizedBox(height: 8),
                 Text(
                   loggedIn
-                      ? translate('Pick a device on the left, or enter its ID to start connecting.')
-                      : translate("Sign in to sync devices automatically, or enter the other device's ID to connect."),
+                      ? translate(
+                          'Pick a device on the left, or enter its ID to start connecting.')
+                      : translate(
+                          "Sign in to sync devices automatically, or enter the other device's ID to connect."),
                   style: TextStyle(
                     color: XiaColors.textSecondary,
                     fontSize: 13,
@@ -2644,15 +2844,15 @@ class _XiaHomePageState extends State<XiaHomePage> {
   }
 
   Widget _enterDesktopButton(VoidCallback onTap) {
-    return TextButton(
+    return FilledButton(
       onPressed: onTap,
-      style: TextButton.styleFrom(
-        backgroundColor: XiaColors.surface,
-        foregroundColor: XiaColors.textPrimary,
-        overlayColor: XiaColors.primarySoft,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      style: FilledButton.styleFrom(
+        backgroundColor: XiaColors.primary,
+        foregroundColor: Colors.white,
+        overlayColor: Colors.white24,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(XiaRadius.pill),
+          borderRadius: BorderRadius.circular(10),
         ),
       ),
       child: Row(
@@ -2660,10 +2860,10 @@ class _XiaHomePageState extends State<XiaHomePage> {
         children: [
           Text(
             translate('Enter desktop'),
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
-          SizedBox(width: 6),
-          Icon(Icons.arrow_forward_rounded, size: 18),
+          const SizedBox(width: 6),
+          const Icon(Icons.arrow_forward_rounded, size: 17),
         ],
       ),
     );
@@ -2694,112 +2894,65 @@ class _XiaHomePageState extends State<XiaHomePage> {
       }
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: XiaColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: XiaTheme.divider),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        children: [
-          _action(
-            Icons.swap_horiz,
-            translate('File transfer'),
-            () => run(isFileTransfer: true),
+    return Row(
+      children: [
+        Expanded(
+          child: _XiaActionChip(
+            icon: Icons.swap_horiz,
+            label: translate('File transfer'),
+            onTap: () => run(isFileTransfer: true),
           ),
-          _actionDivider(),
-          _action(
-            Icons.play_circle_outline,
-            translate('View only'),
-            () => run(),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _XiaActionChip(
+            icon: Icons.play_circle_outline,
+            label: translate('View only'),
+            onTap: () => run(),
           ),
-          _actionDivider(),
-          _action(
-            Icons.terminal,
-            translate('Terminal'),
-            () => run(isTerminal: true),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _XiaActionChip(
+            icon: Icons.terminal,
+            label: translate('Terminal'),
+            onTap: () => run(isTerminal: true),
           ),
-          _actionDivider(),
-          Expanded(
-            child: Center(
-              child: XiaMenuButton<String>(
-                tooltip: translate('More'),
-                width: 184,
-                icon: Icons.grid_view,
-                onSelected: (value) {
-                  if (value == 'camera') {
-                    run(isViewCamera: true);
-                  } else if (value == 'copy' && peer != null) {
-                    Clipboard.setData(ClipboardData(text: peer.id));
-                    xiaToast(translate('Copied'));
-                  }
-                },
-                entriesBuilder: (context) => [
-                  XiaMenuItem(
-                    value: 'camera',
-                    label: translate('Camera'),
-                    icon: Icons.photo_camera_outlined,
-                  ),
-                  if (peer != null)
-                    XiaMenuItem(
-                      value: 'copy',
-                      label: translate('Copy ID'),
-                      icon: Icons.copy_outlined,
-                    ),
-                ],
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: XiaMenuButton<String>(
+            tooltip: translate('More'),
+            width: 184,
+            onSelected: (value) {
+              if (value == 'camera') {
+                run(isViewCamera: true);
+              } else if (value == 'copy' && peer != null) {
+                Clipboard.setData(ClipboardData(text: peer.id));
+                xiaToast(translate('Copied'));
+              }
+            },
+            entriesBuilder: (context) => [
+              XiaMenuItem(
+                value: 'camera',
+                label: translate('Camera'),
+                icon: Icons.photo_camera_outlined,
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _action(IconData icon, String label, VoidCallback onTap) {
-    final isHovered = _hoveredRow == label;
-    return Expanded(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hoveredRow = label),
-        onExit: (_) {
-          if (_hoveredRow == label) {
-            setState(() => _hoveredRow = null);
-          }
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            color: isHovered ? XiaColors.hoverTint : Colors.transparent,
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 20, color: XiaTheme.textSecondary),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: XiaTheme.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+              if (peer != null)
+                XiaMenuItem(
+                  value: 'copy',
+                  label: translate('Copy ID'),
+                  icon: Icons.copy_outlined,
                 ),
-              ],
+            ],
+            child: _XiaActionChip(
+              icon: Icons.grid_view,
+              label: translate('More'),
             ),
           ),
         ),
-      ),
+      ],
     );
-  }
-
-  Widget _actionDivider() {
-    return Container(width: 1, height: 22, color: XiaTheme.divider);
   }
 
   Widget _buildPermissionBanner(BuildContext context) {
@@ -2850,6 +3003,86 @@ class _XiaHomePageState extends State<XiaHomePage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _XiaActionChip extends StatefulWidget {
+  const _XiaActionChip({
+    required this.icon,
+    required this.label,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  State<_XiaActionChip> createState() => _XiaActionChipState();
+}
+
+class _XiaActionChipState extends State<_XiaActionChip> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    XiaColors.apply(context);
+    final chip = Container(
+      height: 46,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: _hovered
+            ? XiaColors.primarySoft.withOpacity(0.55)
+            : XiaColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: XiaColors.border),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A18212B),
+            blurRadius: 12,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(widget.icon, size: 18, color: XiaColors.textSecondary),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: XiaColors.textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final region = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      child: chip,
+    );
+    final onTap = widget.onTap;
+    if (onTap == null) {
+      return region;
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: region,
     );
   }
 }
@@ -2977,4 +3210,3 @@ Widget _circleDecoration(bool hovered, IconData icon) {
         size: 18, color: hovered ? XiaTheme.accent : XiaTheme.textSecondary),
   );
 }
-

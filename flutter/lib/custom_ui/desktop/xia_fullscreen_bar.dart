@@ -65,15 +65,23 @@ class _XiaFullscreenTopBarState extends State<XiaFullscreenTopBar> {
           margin: const EdgeInsets.only(top: 6),
           padding: const EdgeInsets.all(2),
           decoration: BoxDecoration(
-            color: XiaColors.sessionBar.withOpacity(0.92),
+            color: XiaColors.surface.withOpacity(0.95),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: XiaColors.sessionLine),
+            border: Border.all(color: XiaColors.border),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x2418212B),
+                blurRadius: 24,
+                offset: Offset(0, 8),
+              ),
+            ],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               XiaQualityPill(
                 ffi: widget.page.ffi,
+                light: true,
                 margin: const EdgeInsets.only(left: 6, right: 4),
               ),
               XiaControlMenu(page: widget.page, onExit: widget.onExit),

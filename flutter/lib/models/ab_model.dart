@@ -1325,6 +1325,7 @@ class LegacyAb extends BaseAb {
   _deserialize(dynamic data) {
     if (data == null) return;
     final oldOnlineIDs = peers.where((e) => e.online).map((e) => e.id).toList();
+    final serverOnlineIDs = <String>{};
     tags.clear();
     tagColors.clear();
     peers.clear();
@@ -1333,7 +1334,11 @@ class LegacyAb extends BaseAb {
     }
     if (data['peers'] is List) {
       for (final peer in data['peers']) {
-        peers.add(Peer.fromJson(peer));
+        final json = peer as Map<String, dynamic>;
+        if (json['online'] is bool) {
+          serverOnlineIDs.add(json['id'] ?? '');
+        }
+        peers.add(Peer.fromJson(json));
       }
     }
     if (isFull()) {
@@ -1341,7 +1346,8 @@ class LegacyAb extends BaseAb {
     }
     // restore online
     peers
-        .where((e) => oldOnlineIDs.contains(e.id))
+        .where((e) =>
+            !serverOnlineIDs.contains(e.id) && oldOnlineIDs.contains(e.id))
         .map((e) => e.online = true)
         .toList();
     if (data['tag_colors'] is String) {

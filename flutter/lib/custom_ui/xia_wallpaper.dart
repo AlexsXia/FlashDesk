@@ -1,12 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/utils/http_service.dart' as http;
-import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
 /// 保存或删除壁纸预览后自增，设备卡片据此刷新。
@@ -33,44 +31,7 @@ Future<Directory?> _wallpaperDir() async {
 }
 
 String _fileName(String peerId) =>
-    '${peerId.replaceAll(RegExp(r'[^0-9a-zA-Z_.-]'), '_')}.jpg';
-
-/// 把一帧远端画面压成小图存为该设备的预览图。已经存在预览图时保留，
-/// 避免连接后覆盖账号服务同步的桌面壁纸。
-Future<void> saveXiaWallpaper(String peerId, ui.Image source) async {
-  final dir = await _wallpaperDir();
-  if (dir == null) return;
-  final file = File('${dir.path}/${_fileName(peerId)}');
-  if (await file.exists()) return;
-  const maxWidth = 960;
-  final scale = source.width > maxWidth ? maxWidth / source.width : 1.0;
-  final width = (source.width * scale).round().clamp(1, source.width);
-  final height = (source.height * scale).round().clamp(1, source.height);
-  final recorder = ui.PictureRecorder();
-  Canvas(recorder).drawImageRect(
-    source,
-    Rect.fromLTWH(0, 0, source.width.toDouble(), source.height.toDouble()),
-    Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
-    Paint()..filterQuality = FilterQuality.medium,
-  );
-  final picture = recorder.endRecording();
-  final scaled = await picture.toImage(width, height);
-  final data = await scaled.toByteData(format: ui.ImageByteFormat.rawRgba);
-  picture.dispose();
-  scaled.dispose();
-  if (data == null) return;
-  final frame = img.Image.fromBytes(
-    width: width,
-    height: height,
-    bytes: data.buffer,
-    numChannels: 4,
-    rowStride: width * 4,
-    order: img.ChannelOrder.rgba,
-  );
-  await file.writeAsBytes(img.encodeJpg(frame, quality: 80), flush: true);
-  await FileImage(file).evict();
-  xiaWallpaperRevision.value++;
-}
+    'wallpaper_${peerId.replaceAll(RegExp(r'[^0-9a-zA-Z_.-]'), '_')}.jpg';
 
 final Set<String> _fetching = {};
 
@@ -83,11 +44,17 @@ Future<bool> _fetchWallpaper(String peerId, File file) async {
     final apiServer = await bind.mainGetApiServer();
     if (apiServer.isEmpty) return false;
     final resp = await http.get(
-      Uri.parse('$apiServer/api/wallpaper/${Uri.encodeComponent(peerId)}'),
+      Uri.parse('$apiServer/api/wallpaper/${Uri.encodeComponent(peerId)}/json'),
       headers: {'Authorization': 'Bearer $token'},
     );
-    if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) return false;
-    await file.writeAsBytes(resp.bodyBytes, flush: true);
+    if (resp.statusCode != 200) return false;
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! Map) return false;
+    final data = decoded['data'];
+    if (data is! String || data.isEmpty) return false;
+    final bytes = base64Decode(data);
+    if (bytes.isEmpty) return false;
+    await file.writeAsBytes(bytes, flush: true);
     await FileImage(file).evict();
     return true;
   } catch (_) {
@@ -97,18 +64,20 @@ Future<bool> _fetchWallpaper(String peerId, File file) async {
   }
 }
 
-/// 设备卡片上的预览图；没有保存过壁纸时显示 [fallback]。
+/// 设备卡片与详情页上的壁纸预览；没有保存过壁纸时显示 [fallback]。
 class XiaWallpaperLayer extends StatefulWidget {
   const XiaWallpaperLayer({
     super.key,
     required this.peerId,
     required this.fallback,
     this.fit = BoxFit.cover,
+    this.onAvailabilityChanged,
   });
 
   final String peerId;
   final Widget fallback;
   final BoxFit fit;
+  final ValueChanged<bool>? onAvailabilityChanged;
 
   @override
   State<XiaWallpaperLayer> createState() => _XiaWallpaperLayerState();
@@ -130,6 +99,7 @@ class _XiaWallpaperLayerState extends State<XiaWallpaperLayer> {
   void didUpdateWidget(XiaWallpaperLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.peerId != widget.peerId) {
+      _file = null;
       _refresh();
     }
   }
@@ -149,7 +119,8 @@ class _XiaWallpaperLayerState extends State<XiaWallpaperLayer> {
     final dir = await _wallpaperDir();
     if (dir == null) return;
     final file = File('${dir.path}/${_fileName(peerId)}');
-    final checked = _checkedThisRun.add(peerId);
+    final loggedIn = bind.mainGetLocalOption(key: 'access_token').isNotEmpty;
+    final checked = loggedIn && _checkedThisRun.add(peerId);
     var exists = await file.exists();
     if ((checked || !exists) && await _fetchWallpaper(peerId, file)) {
       exists = true;
@@ -157,6 +128,7 @@ class _XiaWallpaperLayerState extends State<XiaWallpaperLayer> {
     }
     if (!mounted || widget.peerId != peerId) return;
     setState(() => _file = exists ? file : null);
+    widget.onAvailabilityChanged?.call(exists);
   }
 
   @override
@@ -172,4 +144,63 @@ class _XiaWallpaperLayerState extends State<XiaWallpaperLayer> {
       errorBuilder: (_, __, ___) => widget.fallback,
     );
   }
+}
+
+/// 按窗口大小展示完整壁纸（不按原始尺寸），可双指/滚轮缩放。
+Future<void> showXiaWallpaperPreviewForPeer(
+    BuildContext context, String peerId) async {
+  final dir = await _wallpaperDir();
+  if (dir == null) return;
+  final file = File('${dir.path}/${_fileName(peerId)}');
+  if (!await file.exists() && !await _fetchWallpaper(peerId, file)) {
+    return;
+  }
+  if (!context.mounted) return;
+  await showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'wallpaper',
+    barrierColor: Colors.black87,
+    transitionDuration: const Duration(milliseconds: 160),
+    pageBuilder: (dialogContext, _, __) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: Colors.black),
+            InteractiveViewer(
+              minScale: 1,
+              maxScale: 4,
+              child: Image.file(
+                file,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Material(
+                color: Colors.black54,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => Navigator.of(dialogContext).maybePop(),
+                  child: const Padding(
+                    padding: EdgeInsets.all(6),
+                    child: Icon(Icons.close, size: 20, color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    transitionBuilder: (context, animation, _, child) =>
+        FadeTransition(opacity: animation, child: child),
+  );
 }

@@ -4,12 +4,12 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 
+import '../design/xia_tokens.dart';
 import '../xia_defaults.dart';
 
-const _kBarBg = Color(0xFF141416);
-const _kBarIcon = Color(0xFFF2F2F7);
-const _kBarLabel = Color(0xFFB4B4BA);
-const _kBarLine = Color(0xFF2C2C2E);
+const _kBarBg = Colors.white;
+const _kBarIcon = Color(0xFF18212B);
+const _kBarLabel = Color(0xFF68737F);
 
 /// Xia 远程风格的远控底栏：展开所有窗口 / 显示桌面 / 键盘 / 静音 / 操作。
 class XiaSessionToolbar extends StatefulWidget {
@@ -99,56 +99,78 @@ class _XiaSessionToolbarState extends State<XiaSessionToolbar> {
   Widget build(BuildContext context) {
     final landscape =
         MediaQuery.of(context).orientation == Orientation.landscape;
-    return Container(
-      decoration: const BoxDecoration(
-        color: _kBarBg,
-        border: Border(top: BorderSide(color: _kBarLine, width: 0.5)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: landscape ? 52 : 60,
-          child: ValueListenableBuilder<XiaInputMode>(
-            valueListenable: xiaInputModeNotifier,
-            builder: (context, mode, _) {
-              final muted = _muted;
-              final items = <Widget>[
-                if (_isMac || _isWin) ...[
-                  _item(Icons.grid_view_rounded, translate('All windows'), _showAllWindows),
-                  _item(Icons.desktop_windows_outlined, translate('Show desktop'), _showDesktop),
-                ],
-                _item(
-                  mode == XiaInputMode.trackpad
-                      ? Icons.touch_app_outlined
-                      : Icons.mouse_outlined,
-                  mode == XiaInputMode.trackpad
-                      ? translate('Trackpad')
-                      : (mode == XiaInputMode.touch ? translate('Touch') : translate('Mouse')),
-                  _togglePointerMode,
-                ),
-                _item(Icons.keyboard_outlined, translate('Keyboard'), widget.onKeyboard),
-                if (_audioAllowed)
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: _kBarBg,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x2418212B),
+                blurRadius: 24,
+                offset: Offset(0, 8),
+              ),
+            ],
+          ),
+          child: SizedBox(
+            height: landscape ? 52 : 58,
+            child: ValueListenableBuilder<XiaInputMode>(
+              valueListenable: xiaInputModeNotifier,
+              builder: (context, mode, _) {
+                final muted = _muted;
+                final items = <Widget>[
+                  if (_isMac || _isWin) ...[
+                    _item(Icons.grid_view_rounded, translate('All windows'),
+                        _showAllWindows),
+                    _item(Icons.desktop_windows_outlined,
+                        translate('Show desktop'), _showDesktop),
+                  ],
                   _item(
-                    muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
-                    muted ? translate('Muted') : translate('Mute'),
-                    _toggleMute,
+                    mode == XiaInputMode.trackpad
+                        ? Icons.touch_app_outlined
+                        : Icons.mouse_outlined,
+                    mode == XiaInputMode.trackpad
+                        ? translate('Trackpad')
+                        : (mode == XiaInputMode.touch
+                            ? translate('Touch')
+                            : translate('Mouse')),
+                    _togglePointerMode,
+                    active: true,
                   ),
-                _item(Icons.tune_rounded, translate('Actions'), widget.onPanel),
-              ];
-              return Row(
-                children: [
-                  for (final item in items) Expanded(child: item),
-                ],
-              );
-            },
+                  _item(Icons.keyboard_outlined, translate('Keyboard'),
+                      widget.onKeyboard),
+                  if (_audioAllowed)
+                    _item(
+                      muted
+                          ? Icons.volume_off_outlined
+                          : Icons.volume_up_outlined,
+                      muted ? translate('Muted') : translate('Mute'),
+                      _toggleMute,
+                    ),
+                  _item(
+                      Icons.tune_rounded, translate('Actions'), widget.onPanel),
+                ];
+                return Row(
+                  children: [
+                    for (final item in items) Expanded(child: item),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _item(IconData icon, String label, VoidCallback onTap) {
-    return _XiaToolbarItem(icon: icon, label: label, onTap: onTap);
+  Widget _item(IconData icon, String label, VoidCallback onTap,
+      {bool active = false}) {
+    return _XiaToolbarItem(
+        icon: icon, label: label, onTap: onTap, active: active);
   }
 }
 
@@ -157,11 +179,13 @@ class _XiaToolbarItem extends StatefulWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.active = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final bool active;
 
   @override
   State<_XiaToolbarItem> createState() => _XiaToolbarItemState();
@@ -185,19 +209,31 @@ class _XiaToolbarItemState extends State<_XiaToolbarItem> {
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 4),
           decoration: BoxDecoration(
-            color: _pressed ? const Color(0x1FFFFFFF) : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            color: widget.active
+                ? XiaColors.primarySoft
+                : _pressed
+                    ? const Color(0xFFF0F4FA)
+                    : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(widget.icon, size: 23, color: _kBarIcon),
+              Icon(
+                widget.icon,
+                size: 22,
+                color: widget.active ? XiaColors.primary : _kBarIcon,
+              ),
               const SizedBox(height: 4),
               Text(
                 widget.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _kBarLabel, fontSize: 12),
+                style: TextStyle(
+                  color: widget.active ? XiaColors.primary : _kBarLabel,
+                  fontSize: 11,
+                  fontWeight: widget.active ? FontWeight.w600 : FontWeight.w400,
+                ),
               ),
             ],
           ),

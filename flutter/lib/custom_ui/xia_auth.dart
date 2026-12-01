@@ -4,6 +4,8 @@ import 'package:flutter_hbb/common.dart' hide Dialog;
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/utils/http_service.dart' as http;
 
+import 'xia_wallpaper.dart';
+
 class XiaAuthException implements Exception {
   XiaAuthException(this.message);
 
@@ -68,6 +70,7 @@ Future<Map<String, dynamic>> xiaAuthRequest({
     key: 'user_info',
     value: jsonEncode(data['user'] ?? const <String, dynamic>{}),
   );
+  xiaWallpaperRevision.value++;
   await xiaApplyDeviceSecret(data['device_secret']?.toString() ?? '');
   gFFI.userModel.refreshCurrentUser();
   return data;
@@ -132,4 +135,49 @@ Future<void> xiaSyncDeviceSecret() async {
     return;
   }
   await xiaApplyDeviceSecret(decoded['device_secret']?.toString() ?? '');
+}
+
+/// Keeps this device marked online on the account server. Desktop clients send
+/// the same heartbeat from Rust; mobile has to do it here, including iOS where
+/// the Rust sync loop is compiled out.
+Future<void> xiaSendHeartbeat() async {
+  final apiServer = await bind.mainGetApiServer();
+  if (apiServer.isEmpty) {
+    return;
+  }
+  try {
+    await http.post(
+      Uri.parse('$apiServer/api/heartbeat'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(<String, dynamic>{
+        'id': await bind.mainGetMyId(),
+        'uuid': await bind.mainGetUuid(),
+      }),
+    );
+  } catch (_) {}
+}
+
+/// Drops the binding between an account device and this account, so the device
+/// stops being merged into the account address book on every pull.
+Future<bool> xiaUnbindAccountDevice(String id) async {
+  final token = bind.mainGetLocalOption(key: 'access_token');
+  if (token.isEmpty) {
+    return false;
+  }
+  final apiServer = await bind.mainGetApiServer();
+  if (apiServer.isEmpty) {
+    return false;
+  }
+  try {
+    final resp = await http.delete(
+      Uri.parse('$apiServer/api/devices/${Uri.encodeComponent(id)}'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+    return resp.statusCode == 200;
+  } catch (_) {
+    return false;
+  }
 }

@@ -27,6 +27,13 @@ class XiaCard extends StatelessWidget {
         color: color ?? XiaColors.surface,
         borderRadius: BorderRadius.circular(radius),
         border: bordered ? Border.all(color: XiaColors.divider) : null,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A18212B),
+            blurRadius: 16,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       padding: padding,
       child: child,
@@ -177,10 +184,9 @@ class XiaSearchField extends StatelessWidget {
         style: TextStyle(color: XiaColors.textPrimary, fontSize: 13),
         decoration: InputDecoration(
           hintText: hint ?? translate('Search devices'),
-          hintStyle:
-              TextStyle(color: XiaColors.textTertiary, fontSize: 13),
-          prefixIcon: Icon(Icons.search,
-              size: 18, color: XiaColors.textTertiary),
+          hintStyle: TextStyle(color: XiaColors.textTertiary, fontSize: 13),
+          prefixIcon:
+              Icon(Icons.search, size: 18, color: XiaColors.textTertiary),
           prefixIconConstraints: const BoxConstraints(minWidth: 34),
           isDense: true,
           filled: true,

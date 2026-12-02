@@ -3,12 +3,15 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_hbb/common.dart' hide Dialog;
+import 'package:flutter_hbb/common/widgets/api_server_warning.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import 'design/xia_tokens.dart';
 import 'theme.dart';
+import 'xia_defaults.dart';
 import 'xia_login_dialog.dart';
 import 'widgets/xia_account.dart';
 import 'widgets/xia_feedback.dart';
@@ -26,7 +29,7 @@ Future<void> showXiaSettingsDialog(
   );
 }
 
-enum _XiaPane { account, about }
+enum _XiaPane { account, server, about }
 
 class _XiaNavItem {
   const _XiaNavItem({
@@ -74,6 +77,8 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
   late final List<_XiaNavItem> _items = [
     _XiaNavItem(
         label: translate('Account'), icon: Icons.account_circle_outlined, pane: _XiaPane.account),
+    _XiaNavItem(
+        label: translate('Server'), icon: Icons.dns_outlined, pane: _XiaPane.server),
     for (final tab in DesktopSettingPage.tabKeys)
       if (_stockTabs[tab] != null) _stockTabs[tab]!,
     _XiaNavItem(
@@ -268,7 +273,9 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
       padding: const EdgeInsets.all(24),
       child: _selected == _XiaPane.account
           ? const _XiaAccountPane()
-          : const _XiaAboutPane(),
+          : _selected == _XiaPane.server
+              ? const _XiaSettingsTheme(child: _XiaServerPane())
+              : const _XiaAboutPane(),
     );
   }
 }
@@ -668,4 +675,187 @@ class _XiaAboutPane extends StatelessWidget {
 
   Widget _divider() =>
       Divider(height: 1, thickness: 1, color: XiaColors.divider);
+}
+
+class _XiaServerPane extends StatefulWidget {
+  const _XiaServerPane();
+
+  @override
+  State<_XiaServerPane> createState() => _XiaServerPaneState();
+}
+
+class _XiaServerPaneState extends State<_XiaServerPane> {
+  late final _idCtrl = TextEditingController(
+      text: bind.mainGetOptionSync(key: 'custom-rendezvous-server'));
+  late final _relayCtrl =
+      TextEditingController(text: bind.mainGetOptionSync(key: 'relay-server'));
+  late final _apiCtrl =
+      TextEditingController(text: bind.mainGetOptionSync(key: 'api-server'));
+  late final _keyCtrl =
+      TextEditingController(text: bind.mainGetOptionSync(key: 'key'));
+
+  final _idMsg = ''.obs;
+  final _relayMsg = ''.obs;
+  final _apiMsg = ''.obs;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _idCtrl.dispose();
+    _relayCtrl.dispose();
+    _apiCtrl.dispose();
+    _keyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    _idMsg.value = '';
+    _relayMsg.value = '';
+    _apiMsg.value = '';
+    final ok = await setServerConfig(
+      [_idCtrl, _relayCtrl, _apiCtrl, _keyCtrl],
+      [_idMsg, _relayMsg, _apiMsg],
+      ServerConfig(
+        idServer: _idCtrl.text,
+        relayServer: _relayCtrl.text,
+        apiServer: _apiCtrl.text,
+        key: _keyCtrl.text,
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    xiaToast(translate(ok ? 'Successful' : 'Failed'));
+  }
+
+  void _resetToDefaults() {
+    setState(() {
+      _idCtrl.text = xiaDefaultServer;
+      _relayCtrl.text = xiaDefaultServer;
+      _apiCtrl.text = xiaDefaultApiServer;
+      _keyCtrl.text = xiaDefaultServerKey;
+      _idMsg.value = '';
+      _relayMsg.value = '';
+      _apiMsg.value = '';
+    });
+  }
+
+  Widget _field(String label, TextEditingController controller, String error,
+      {bool autofocus = false}) {
+    return TextField(
+      controller: controller,
+      autofocus: autofocus,
+      keyboardType: TextInputType.visiblePassword,
+      textCapitalization: TextCapitalization.none,
+      autocorrect: false,
+      enableSuggestions: false,
+      smartDashesType: SmartDashesType.disabled,
+      smartQuotesType: SmartQuotesType.disabled,
+      enableIMEPersonalizedLearning: false,
+      spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
+      decoration: InputDecoration(
+        labelText: label,
+        errorText: error.isEmpty ? null : error,
+        isDense: true,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    XiaColors.apply(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: XiaColors.primarySoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.dns_outlined,
+                  color: XiaColors.primary, size: 26),
+            ),
+            const SizedBox(width: 14),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  translate('Server'),
+                  style: TextStyle(
+                    color: XiaColors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  translate('ID/Relay Server'),
+                  style:
+                      TextStyle(color: XiaColors.textSecondary, fontSize: 12),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Obx(
+          () => Column(
+            children: [
+              _field(translate('ID Server'), _idCtrl, _idMsg.value,
+                  autofocus: true),
+              const SizedBox(height: 12),
+              _field(translate('Relay Server'), _relayCtrl, _relayMsg.value),
+              const SizedBox(height: 12),
+              _field(translate('API Server'), _apiCtrl, _apiMsg.value),
+              ApiServerWarning(
+                controller: _apiCtrl,
+                idController: _idCtrl,
+                message: translate('api_server_connection_tip'),
+                emptyMessage: translate('api_server_empty_tip'),
+              ),
+              const SizedBox(height: 12),
+              _field('Key', _keyCtrl, ''),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            OutlinedButton(
+              onPressed: _saving ? null : _resetToDefaults,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: XiaColors.textPrimary,
+                side: BorderSide(color: XiaColors.border),
+                minimumSize: const Size(0, 40),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(translate('Reset to defaults')),
+            ),
+            const Spacer(),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              style: FilledButton.styleFrom(
+                backgroundColor: XiaColors.primary,
+                minimumSize: const Size(120, 40),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(translate('Save')),
+            ),
+          ],
+        ),
+        if (_saving) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(minHeight: 2),
+        ],
+      ],
+    );
+  }
 }

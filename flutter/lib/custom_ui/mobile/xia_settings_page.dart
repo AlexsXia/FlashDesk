@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
+import 'package:flutter_hbb/mobile/widgets/dialog.dart' show showServerSettings;
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher_string.dart';
@@ -358,6 +359,14 @@ class _XiaSettingsPageState extends State<XiaSettingsPage> {
                 title: translate('Appearance'),
                 value: _themeLabel,
                 onTap: _pickTheme,
+              ),
+              _divider(),
+              _navRow(
+                icon: Icons.dns_outlined,
+                title: translate('Server'),
+                subtitle: translate('ID/Relay Server'),
+                onTap: () => showServerSettings(
+                    gFFI.dialogManager, (_) => setState(() {})),
               ),
             ]),
             _sectionLabel(translate('Actions')),

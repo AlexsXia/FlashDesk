@@ -8,12 +8,18 @@ import 'xia_keymap.dart';
 /// Built-in rendezvous/relay server for this client.
 const xiaDefaultServer = '120.26.144.120';
 
+/// Built-in account (API) server for this client.
+const xiaDefaultApiServer = 'http://62.234.206.217:21114';
+
 /// Public key of the built-in server (`id_ed25519.pub`).
 const xiaDefaultServerKey = 'RVLGia9OPjX4YfLTkL8PolQ82aznKixdV3D8ZAUE1yQ=';
 
 /// Applies the built-in server only when the user has not configured one, so
 /// settings changed from the UI are kept.
 Future<void> applyXiaServerDefaults() async {
+  if (bind.mainGetOptionSync(key: 'api-server').trim().isEmpty) {
+    await bind.mainSetOption(key: 'api-server', value: xiaDefaultApiServer);
+  }
   if (bind
       .mainGetOptionSync(key: 'custom-rendezvous-server')
       .trim()

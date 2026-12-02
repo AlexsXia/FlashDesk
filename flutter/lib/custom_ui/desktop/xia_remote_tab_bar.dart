@@ -101,9 +101,9 @@ class _XiaRemoteTabBarState extends State<XiaRemoteTabBar> {
                   if (multi) ...[
                     for (final tab in state.tabs)
                       Flexible(child: _tabChip(tab, tab.key == selected.key)),
-                    if (selectedPage != null)
+                    if (selectedPage != null && selectedPage.hasState)
                       XiaQualityPill(ffi: selectedPage.ffi, light: true),
-                  ] else if (selectedPage != null)
+                  ] else if (selectedPage != null && selectedPage.hasState)
                     _peerHeader(selected, selectedPage),
                   _divider(),
                   _iconButton(
@@ -111,7 +111,7 @@ class _XiaRemoteTabBarState extends State<XiaRemoteTabBar> {
                     translate('New Connection'),
                     _addSession,
                   ),
-                  if (selectedPage != null) ...[
+                  if (selectedPage != null && selectedPage.hasState)
                     XiaControlMenu(
                       key: ValueKey(selectedPage.ffi.sessionId),
                       page: selectedPage,
@@ -119,12 +119,11 @@ class _XiaRemoteTabBarState extends State<XiaRemoteTabBar> {
                       onExit: () =>
                           WindowController.fromWindowId(kWindowId!).close(),
                     ),
-                    if (!multi)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: _disconnectButton(selected),
-                      ),
-                  ],
+                  if (selectedPage != null && !multi)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: _disconnectButton(selected),
+                    ),
                   if (!isMacOS && !kUseCompatibleUiMode)
                     XiaWindowControls(
                       isMainWindow: false,
@@ -287,7 +286,9 @@ class _XiaRemoteTabBarState extends State<XiaRemoteTabBar> {
               children: [
                 Icon(
                   XiaPeerPlatformIcon.iconFor(
-                      page?.ffi.ffiModel.pi.platform ?? ''),
+                      page != null && page.hasState
+                          ? page.ffi.ffiModel.pi.platform
+                          : ''),
                   size: 14,
                   color: selected ? XiaColors.primary : XiaColors.textSecondary,
                 ),

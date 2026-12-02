@@ -4,12 +4,10 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 
-import '../design/xia_tokens.dart';
 import '../xia_defaults.dart';
 
-const _kBarBg = Colors.white;
-const _kBarIcon = Color(0xFF18212B);
-const _kBarLabel = Color(0xFF68737F);
+const _kBarIcon = Colors.white;
+const _kBarLabel = Color(0xB3FFFFFF);
 
 /// Xia 远程风格的远控底栏：展开所有窗口 / 显示桌面 / 键盘 / 静音 / 操作。
 class XiaSessionToolbar extends StatefulWidget {
@@ -101,67 +99,62 @@ class _XiaSessionToolbarState extends State<XiaSessionToolbar> {
         MediaQuery.of(context).orientation == Orientation.landscape;
     return SafeArea(
       top: false,
+      bottom: false,
+      left: false,
+      right: landscape,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: _kBarBg,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x2418212B),
-                blurRadius: 24,
-                offset: Offset(0, 8),
+        padding: EdgeInsets.only(bottom: landscape ? 0 : 4),
+        child: ValueListenableBuilder<XiaInputMode>(
+          valueListenable: xiaInputModeNotifier,
+          builder: (context, mode, _) {
+            final muted = _muted;
+            final items = <Widget>[
+              if (_isMac || _isWin) ...[
+                _item(Icons.grid_view_rounded, translate('All windows'),
+                    _showAllWindows),
+                _item(Icons.desktop_windows_outlined,
+                    translate('Show desktop'), _showDesktop),
+              ],
+              _item(
+                mode == XiaInputMode.trackpad
+                    ? Icons.touch_app_outlined
+                    : Icons.mouse_outlined,
+                mode == XiaInputMode.trackpad
+                    ? translate('Trackpad')
+                    : (mode == XiaInputMode.touch
+                        ? translate('Touch')
+                        : translate('Mouse')),
+                _togglePointerMode,
+                active: true,
               ),
-            ],
-          ),
-          child: SizedBox(
-            height: landscape ? 52 : 58,
-            child: ValueListenableBuilder<XiaInputMode>(
-              valueListenable: xiaInputModeNotifier,
-              builder: (context, mode, _) {
-                final muted = _muted;
-                final items = <Widget>[
-                  if (_isMac || _isWin) ...[
-                    _item(Icons.grid_view_rounded, translate('All windows'),
-                        _showAllWindows),
-                    _item(Icons.desktop_windows_outlined,
-                        translate('Show desktop'), _showDesktop),
-                  ],
-                  _item(
-                    mode == XiaInputMode.trackpad
-                        ? Icons.touch_app_outlined
-                        : Icons.mouse_outlined,
-                    mode == XiaInputMode.trackpad
-                        ? translate('Trackpad')
-                        : (mode == XiaInputMode.touch
-                            ? translate('Touch')
-                            : translate('Mouse')),
-                    _togglePointerMode,
-                    active: true,
-                  ),
-                  _item(Icons.keyboard_outlined, translate('Keyboard'),
-                      widget.onKeyboard),
-                  if (_audioAllowed)
-                    _item(
-                      muted
-                          ? Icons.volume_off_outlined
-                          : Icons.volume_up_outlined,
-                      muted ? translate('Muted') : translate('Mute'),
-                      _toggleMute,
-                    ),
-                  _item(
-                      Icons.tune_rounded, translate('Actions'), widget.onPanel),
-                ];
-                return Row(
-                  children: [
-                    for (final item in items) Expanded(child: item),
-                  ],
-                );
-              },
-            ),
-          ),
+              _item(Icons.keyboard_outlined, translate('Keyboard'),
+                  widget.onKeyboard),
+              if (_audioAllowed)
+                _item(
+                  muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
+                  muted ? translate('Muted') : translate('Mute'),
+                  _toggleMute,
+                ),
+              _item(Icons.tune_rounded, translate('Actions'), widget.onPanel),
+            ];
+            if (landscape) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final item in items)
+                    SizedBox(height: 54, width: 64, child: item),
+                ],
+              );
+            }
+            return SizedBox(
+              height: 58,
+              child: Row(
+                children: [
+                  for (final item in items) Expanded(child: item),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
@@ -210,9 +203,9 @@ class _XiaToolbarItemState extends State<_XiaToolbarItem> {
           margin: const EdgeInsets.symmetric(horizontal: 4),
           decoration: BoxDecoration(
             color: widget.active
-                ? XiaColors.primarySoft
+                ? Colors.white.withOpacity(0.14)
                 : _pressed
-                    ? const Color(0xFFF0F4FA)
+                    ? Colors.white.withOpacity(0.10)
                     : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
           ),
@@ -222,7 +215,7 @@ class _XiaToolbarItemState extends State<_XiaToolbarItem> {
               Icon(
                 widget.icon,
                 size: 22,
-                color: widget.active ? XiaColors.primary : _kBarIcon,
+                color: _kBarIcon,
               ),
               const SizedBox(height: 4),
               Text(
@@ -230,7 +223,7 @@ class _XiaToolbarItemState extends State<_XiaToolbarItem> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: widget.active ? XiaColors.primary : _kBarLabel,
+                  color: widget.active ? Colors.white : _kBarLabel,
                   fontSize: 11,
                   fontWeight: widget.active ? FontWeight.w600 : FontWeight.w400,
                 ),

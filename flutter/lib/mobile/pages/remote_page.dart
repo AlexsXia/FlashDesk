@@ -710,6 +710,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                     onMore: _showXiaSessionPanel,
                   ),
                 ),
+              if (_uuCustomUi &&
+                  _showBar &&
+                  !_uuPcKeyboard &&
+                  !_showEdit &&
+                  !_showGestureHelp)
+                _buildXiaFloatingToolbar(context),
             ],
           ),
         ));
@@ -734,6 +740,28 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     );
   }
 
+  Widget _buildXiaFloatingToolbar(BuildContext context) {
+    final landscape =
+        MediaQuery.of(context).orientation == Orientation.landscape;
+    final toolbar = Obx(() {
+      if (gFFI.ffiModel.pi.displays.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      return XiaSessionToolbar(
+        ffi: gFFI,
+        onKeyboard: _openXiaKeyboard,
+        onPanel: _showXiaSessionPanel,
+      );
+    });
+    return Positioned(
+      top: landscape ? 0 : null,
+      bottom: 0,
+      left: landscape ? null : 0,
+      right: 0,
+      child: landscape ? Center(child: toolbar) : toolbar,
+    );
+  }
+
   Widget getBottomAppBar() {
     if (_uuCustomUi) {
       if (_uuPcKeyboard) {
@@ -743,11 +771,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           onClose: _closeXiaKeyboard,
         );
       }
-      return XiaSessionToolbar(
-        ffi: gFFI,
-        onKeyboard: _openXiaKeyboard,
-        onPanel: _showXiaSessionPanel,
-      );
+      return Offstage();
     }
     final ffiModel = Provider.of<FfiModel>(context);
     return BottomAppBar(

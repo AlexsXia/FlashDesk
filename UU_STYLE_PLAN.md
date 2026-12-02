@@ -26,7 +26,7 @@
 | 按键注入 | 已有 FFI，可直接发送组合键 | `session_input_key`（`src/flutter_ffi.rs:690`）、`session_input_string` |
 | 鼠标注入 | 已有 FFI | `session_send_mouse`（`src/flutter_ffi.rs:1991`） |
 | 悬浮层 | 已有可拖拽的 mobile actions overlay | `makeMobileActionsOverlayEntry`（`flutter/lib/common.dart:982`） |
-| 服务端 | 开源 hbbs/hbbr 只有信令/中继，**没有账号 API** | 已部署在 `120.26.144.120` |
+| 服务端 | 开源 hbbs/hbbr 只有信令/中继，**没有账号 API** | 已部署在 `62.234.206.217:21114` |
 | iOS | 官方 App 可配置自建服务器；改代码后必须自打包 | `flutter/ios/`、`flutter/build_ios.sh` |
 
 结论：**不需要从零写远程桌面**。要做的是在现有内核之上加一层 UU 风格的产品壳，以及账号/设备同步能力。

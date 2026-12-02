@@ -91,6 +91,7 @@ docker compose up -d
 
 客户端在首次启动且未配置服务器时，会自动填入：
 
+- API 服务（账号服务）：`http://62.234.206.217:21114`
 - rendezvous / relay：`120.26.144.120`
 - key：`/opt/rustdesk-server/data/id_ed25519.pub` 的内容
 

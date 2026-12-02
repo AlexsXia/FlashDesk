@@ -72,6 +72,9 @@ class RemotePage extends StatefulWidget {
 
   FFI get ffi => (_lastState.value! as _RemotePageState)._ffi;
 
+  /// False until the page is mounted; [ffi] must not be read before that.
+  bool get hasState => _lastState.value != null;
+
   void releaseMacOSInputForTabTransfer() {
     if (!isMacOS) return;
     // Release before removing the source tab. Its delayed disposal must not
@@ -234,6 +237,9 @@ class _RemotePageState extends State<RemotePage>
     // Call onSelected in post frame callback, since we cannot guarantee that the callback will not call setState.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.tabController?.onSelected?.call(widget.id);
+      // The tab bar builds before this page's state exists and skips its
+      // ffi-backed controls until rebuilt.
+      widget.tabController?.state.refresh();
     });
 
     // Register callback to cancel debounce timer when relative mouse mode is disabled

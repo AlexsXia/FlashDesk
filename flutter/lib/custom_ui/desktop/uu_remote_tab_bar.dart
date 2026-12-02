@@ -101,9 +101,9 @@ class _UuRemoteTabBarState extends State<UuRemoteTabBar> {
                   if (multi) ...[
                     for (final tab in state.tabs)
                       Flexible(child: _tabChip(tab, tab.key == selected.key)),
-                    if (selectedPage != null)
+                    if (selectedPage != null && selectedPage.hasState)
                       UuQualityPill(ffi: selectedPage.ffi, light: true),
-                  ] else if (selectedPage != null)
+                  ] else if (selectedPage != null && selectedPage.hasState)
                     _peerHeader(selected, selectedPage),
                   _divider(),
                   _iconButton(
@@ -111,7 +111,7 @@ class _UuRemoteTabBarState extends State<UuRemoteTabBar> {
                     translate('New Connection'),
                     _addSession,
                   ),
-                  if (selectedPage != null) ...[
+                  if (selectedPage != null && selectedPage.hasState)
                     UuControlMenu(
                       key: ValueKey(selectedPage.ffi.sessionId),
                       page: selectedPage,
@@ -119,12 +119,11 @@ class _UuRemoteTabBarState extends State<UuRemoteTabBar> {
                       onExit: () =>
                           WindowController.fromWindowId(kWindowId!).close(),
                     ),
-                    if (!multi)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: _disconnectButton(selected),
-                      ),
-                  ],
+                  if (selectedPage != null && !multi)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: _disconnectButton(selected),
+                    ),
                   if (!isMacOS && !kUseCompatibleUiMode)
                     UuWindowControls(
                       isMainWindow: false,
@@ -287,7 +286,9 @@ class _UuRemoteTabBarState extends State<UuRemoteTabBar> {
               children: [
                 Icon(
                   UuPeerPlatformIcon.iconFor(
-                      page?.ffi.ffiModel.pi.platform ?? ''),
+                      page != null && page.hasState
+                          ? page.ffi.ffiModel.pi.platform
+                          : ''),
                   size: 14,
                   color: selected ? UuColors.primary : UuColors.textSecondary,
                 ),

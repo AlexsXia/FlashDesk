@@ -3,12 +3,15 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_hbb/common.dart' hide Dialog;
+import 'package:flutter_hbb/common/widgets/api_server_warning.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import 'design/uu_tokens.dart';
 import 'theme.dart';
+import 'uu_defaults.dart';
 import 'uu_login_dialog.dart';
 import 'widgets/uu_account.dart';
 import 'widgets/uu_feedback.dart';
@@ -26,7 +29,7 @@ Future<void> showUuSettingsDialog(
   );
 }
 
-enum _UuPane { account, about }
+enum _UuPane { account, server, about }
 
 class _UuNavItem {
   const _UuNavItem({
@@ -74,6 +77,8 @@ class _UuSettingsDialogState extends State<_UuSettingsDialog> {
   late final List<_UuNavItem> _items = [
     _UuNavItem(
         label: translate('Account'), icon: Icons.account_circle_outlined, pane: _UuPane.account),
+    _UuNavItem(
+        label: translate('Server'), icon: Icons.dns_outlined, pane: _UuPane.server),
     for (final tab in DesktopSettingPage.tabKeys)
       if (_stockTabs[tab] != null) _stockTabs[tab]!,
     _UuNavItem(
@@ -268,7 +273,9 @@ class _UuSettingsDialogState extends State<_UuSettingsDialog> {
       padding: const EdgeInsets.all(24),
       child: _selected == _UuPane.account
           ? const _UuAccountPane()
-          : const _UuAboutPane(),
+          : _selected == _UuPane.server
+              ? const _UuSettingsTheme(child: _UuServerPane())
+              : const _UuAboutPane(),
     );
   }
 }
@@ -668,4 +675,187 @@ class _UuAboutPane extends StatelessWidget {
 
   Widget _divider() =>
       Divider(height: 1, thickness: 1, color: UuColors.divider);
+}
+
+class _UuServerPane extends StatefulWidget {
+  const _UuServerPane();
+
+  @override
+  State<_UuServerPane> createState() => _UuServerPaneState();
+}
+
+class _UuServerPaneState extends State<_UuServerPane> {
+  late final _idCtrl = TextEditingController(
+      text: bind.mainGetOptionSync(key: 'custom-rendezvous-server'));
+  late final _relayCtrl =
+      TextEditingController(text: bind.mainGetOptionSync(key: 'relay-server'));
+  late final _apiCtrl =
+      TextEditingController(text: bind.mainGetOptionSync(key: 'api-server'));
+  late final _keyCtrl =
+      TextEditingController(text: bind.mainGetOptionSync(key: 'key'));
+
+  final _idMsg = ''.obs;
+  final _relayMsg = ''.obs;
+  final _apiMsg = ''.obs;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _idCtrl.dispose();
+    _relayCtrl.dispose();
+    _apiCtrl.dispose();
+    _keyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    _idMsg.value = '';
+    _relayMsg.value = '';
+    _apiMsg.value = '';
+    final ok = await setServerConfig(
+      [_idCtrl, _relayCtrl, _apiCtrl, _keyCtrl],
+      [_idMsg, _relayMsg, _apiMsg],
+      ServerConfig(
+        idServer: _idCtrl.text,
+        relayServer: _relayCtrl.text,
+        apiServer: _apiCtrl.text,
+        key: _keyCtrl.text,
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    uuToast(translate(ok ? 'Successful' : 'Failed'));
+  }
+
+  void _resetToDefaults() {
+    setState(() {
+      _idCtrl.text = uuDefaultServer;
+      _relayCtrl.text = uuDefaultServer;
+      _apiCtrl.text = uuDefaultApiServer;
+      _keyCtrl.text = uuDefaultServerKey;
+      _idMsg.value = '';
+      _relayMsg.value = '';
+      _apiMsg.value = '';
+    });
+  }
+
+  Widget _field(String label, TextEditingController controller, String error,
+      {bool autofocus = false}) {
+    return TextField(
+      controller: controller,
+      autofocus: autofocus,
+      keyboardType: TextInputType.visiblePassword,
+      textCapitalization: TextCapitalization.none,
+      autocorrect: false,
+      enableSuggestions: false,
+      smartDashesType: SmartDashesType.disabled,
+      smartQuotesType: SmartQuotesType.disabled,
+      enableIMEPersonalizedLearning: false,
+      spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
+      decoration: InputDecoration(
+        labelText: label,
+        errorText: error.isEmpty ? null : error,
+        isDense: true,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    UuColors.apply(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: UuColors.primarySoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.dns_outlined,
+                  color: UuColors.primary, size: 26),
+            ),
+            const SizedBox(width: 14),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  translate('Server'),
+                  style: TextStyle(
+                    color: UuColors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  translate('ID/Relay Server'),
+                  style:
+                      TextStyle(color: UuColors.textSecondary, fontSize: 12),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Obx(
+          () => Column(
+            children: [
+              _field(translate('ID Server'), _idCtrl, _idMsg.value,
+                  autofocus: true),
+              const SizedBox(height: 12),
+              _field(translate('Relay Server'), _relayCtrl, _relayMsg.value),
+              const SizedBox(height: 12),
+              _field(translate('API Server'), _apiCtrl, _apiMsg.value),
+              ApiServerWarning(
+                controller: _apiCtrl,
+                idController: _idCtrl,
+                message: translate('api_server_connection_tip'),
+                emptyMessage: translate('api_server_empty_tip'),
+              ),
+              const SizedBox(height: 12),
+              _field('Key', _keyCtrl, ''),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            OutlinedButton(
+              onPressed: _saving ? null : _resetToDefaults,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: UuColors.textPrimary,
+                side: BorderSide(color: UuColors.border),
+                minimumSize: const Size(0, 40),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(translate('Reset to defaults')),
+            ),
+            const Spacer(),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              style: FilledButton.styleFrom(
+                backgroundColor: UuColors.primary,
+                minimumSize: const Size(120, 40),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(translate('Save')),
+            ),
+          ],
+        ),
+        if (_saving) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(minHeight: 2),
+        ],
+      ],
+    );
+  }
 }

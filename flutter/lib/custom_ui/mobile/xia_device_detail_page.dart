@@ -80,9 +80,12 @@ class _XiaDeviceDetailPageState extends State<XiaDeviceDetailPage> {
 
   bool get _online => _peer.online;
 
-  bool get _isIos {
+  bool get _isMobile {
     final p = _peer.platform.toLowerCase();
-    return p.contains('ios') || p.contains('iphone') || p.contains('ipad');
+    return p.contains('android') ||
+        p.contains('ios') ||
+        p.contains('iphone') ||
+        p.contains('ipad');
   }
 
   String get _name => xiaPeerName(_peer);
@@ -123,8 +126,8 @@ class _XiaDeviceDetailPageState extends State<XiaDeviceDetailPage> {
                 children: [
                   _hero(),
                   const SizedBox(height: 14),
-                  if (!_isIos) _actionRow(),
-                  if (!_isIos) const SizedBox(height: 14),
+                  if (!_isMobile) _actionRow(),
+                  if (!_isMobile) const SizedBox(height: 14),
                   _infoCard(),
                   const SizedBox(height: 20),
                   Center(
@@ -209,7 +212,7 @@ class _XiaDeviceDetailPageState extends State<XiaDeviceDetailPage> {
 
   Widget _hero() {
     return GestureDetector(
-      onTap: _isIos ? null : (_online ? _enterDesktop : _offlineTip),
+      onTap: _isMobile ? null : (_online ? _enterDesktop : _offlineTip),
       child: Container(
         height: 240,
         clipBehavior: Clip.antiAlias,
@@ -279,7 +282,7 @@ class _XiaDeviceDetailPageState extends State<XiaDeviceDetailPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _isIos
+                    _isMobile
                         ? translate('Unsupported')
                         : (_online
                             ? translate('Enter desktop')
@@ -290,7 +293,7 @@ class _XiaDeviceDetailPageState extends State<XiaDeviceDetailPage> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (_online && !_isIos) ...[
+                  if (_online && !_isMobile) ...[
                     const SizedBox(width: 2),
                     const Icon(Icons.chevron_right,
                         color: Colors.white, size: 24),
@@ -615,7 +618,7 @@ class _XiaDeviceDetailPageState extends State<XiaDeviceDetailPage> {
                 unawaited(_toggleFavorite());
               },
             ),
-            if (!_isIos)
+            if (!_isMobile)
               ListTile(
                 leading: const Icon(Icons.grid_view, size: 22),
                 title: Text(translate('More tools')),

@@ -146,11 +146,6 @@ class _XiaHomePageState extends State<XiaHomePage> {
   String get _localId =>
       gFFI.serverModel.serverId.text.replaceAll(' ', '').trim();
 
-  bool _isIosPeer(Peer peer) {
-    final p = peer.platform.toLowerCase();
-    return p.contains('ios') || p.contains('iphone') || p.contains('ipad');
-  }
-
   List<Peer> _allPeers() {
     final seen = <String>{};
     final peers = <Peer>[];
@@ -204,7 +199,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
     for (final peer in gFFI.recentPeersModel.peers) {
       if (peer.id.isEmpty) continue;
       if (localId.isNotEmpty && peer.id == localId) continue;
-      if (_isIosPeer(peer)) continue;
+      if (_isMobilePeer(peer)) continue;
       result.add(peer);
       if (result.length >= limit) break;
     }
@@ -240,7 +235,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
           'Demo devices are for preview only. Please add a real device.'));
       return;
     }
-    if (_isIosPeer(peer)) {
+    if (_isMobilePeer(peer)) {
       _showPeerInfo(peer);
       return;
     }
@@ -815,7 +810,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
                   ),
                 ),
               ),
-              if (isHovered && !isSelected)
+              if (isHovered && !isSelected && !_isMobilePeer(peer))
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => _connectPeer(peer),
@@ -1076,7 +1071,9 @@ class _XiaHomePageState extends State<XiaHomePage> {
             ? _buildEmptyHero(context)
             : _buildHero(context, selected),
         const SizedBox(height: 14),
-        _buildActionBar(context, peer: selected),
+        selected != null && _isMobilePeer(selected)
+            ? _buildMobilePeerNotice(selected)
+            : _buildActionBar(context, peer: selected),
         const SizedBox(height: 28),
         _buildRecentConnections(context),
         const SizedBox(height: 26),
@@ -1462,10 +1459,6 @@ class _XiaHomePageState extends State<XiaHomePage> {
                   online: peer.online,
                   icon: XiaPeerPlatformIcon.iconFor(peer.platform),
                   onTap: () {
-                    if (_isIosPeer(peer)) {
-                      _showPeerInfo(peer);
-                      return;
-                    }
                     setState(() {
                       _page = _HomePage.home;
                       _selectedId = peer.id;
@@ -1730,6 +1723,13 @@ class _XiaHomePageState extends State<XiaHomePage> {
               translate(
                   'Status: {${translate(peer.online ? 'Online' : 'Offline')}}'),
               style: TextStyle(color: XiaColors.textSecondary, fontSize: 13)),
+          if (_isMobilePeer(peer)) ...[
+            const SizedBox(height: 10),
+            Text(
+              translate("Phones and tablets can't be controlled remotely"),
+              style: TextStyle(color: XiaColors.textSecondary, fontSize: 13),
+            ),
+          ],
         ],
       ),
       actions: [
@@ -2277,10 +2277,6 @@ class _XiaHomePageState extends State<XiaHomePage> {
                   online: peer.online,
                   icon: XiaPeerPlatformIcon.iconFor(peer.platform),
                   onTap: () {
-                    if (_isIosPeer(peer)) {
-                      _showPeerInfo(peer);
-                      return;
-                    }
                     setState(() {
                       _page = _HomePage.home;
                       _selectedId = peer.id;
@@ -2681,7 +2677,9 @@ class _XiaHomePageState extends State<XiaHomePage> {
                         ),
                       ),
                       const SizedBox(width: 16),
-                      _enterDesktopButton(() => _connectPeer(peer)),
+                      _isMobilePeer(peer)
+                          ? _heroDetailsButton(() => _showPeerInfo(peer))
+                          : _enterDesktopButton(() => _connectPeer(peer)),
                     ],
                   ),
                 ],
@@ -2843,6 +2841,32 @@ class _XiaHomePageState extends State<XiaHomePage> {
     );
   }
 
+  Widget _heroDetailsButton(VoidCallback onTap) {
+    return FilledButton(
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+        backgroundColor: Colors.white.withOpacity(0.92),
+        foregroundColor: XiaColors.primary,
+        overlayColor: XiaColors.primary.withOpacity(0.08),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            translate('Details'),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(width: 6),
+          const Icon(Icons.info_outline_rounded, size: 17),
+        ],
+      ),
+    );
+  }
+
   Widget _enterDesktopButton(VoidCallback onTap) {
     return FilledButton(
       onPressed: onTap,
@@ -2864,6 +2888,38 @@ class _XiaHomePageState extends State<XiaHomePage> {
           ),
           const SizedBox(width: 6),
           const Icon(Icons.arrow_forward_rounded, size: 17),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobilePeerNotice(Peer peer) {
+    return XiaCard(
+      bordered: true,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Icon(Icons.smartphone, size: 20, color: XiaColors.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              translate("Phones and tablets can't be controlled remotely"),
+              style: TextStyle(
+                color: XiaColors.textSecondary,
+                fontSize: 12.5,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _showPeerInfo(peer),
+            style: TextButton.styleFrom(
+              foregroundColor: XiaColors.primary,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 30),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(translate('Details'), style: TextStyle(fontSize: 12)),
+          ),
         ],
       ),
     );

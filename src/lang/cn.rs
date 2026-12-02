@@ -1166,5 +1166,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("You can add up to 4 keys", "最多添加 4 个按键"),
         ("Zoom the screen", "缩放画面"),
         ("{} is not supported yet. Stay tuned.", "{}暂不支持，敬请期待"),
+        ("Phones and tablets can't be controlled remotely", "手机/平板暂不支持被远程控制"),
     ].iter().cloned().collect();
 }

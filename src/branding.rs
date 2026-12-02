@@ -8,5 +8,8 @@ pub fn apply() {
             *app_name = APP_NAME.to_owned();
         }
     }
-    *hbb_common::config::ORG.write().unwrap() = "com.xiashisong".to_owned();
+    #[cfg(target_os = "macos")]
+    {
+        *hbb_common::config::ORG.write().unwrap() = "com.xiashisong".to_owned();
+    }
 }

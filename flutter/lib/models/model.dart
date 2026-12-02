@@ -29,6 +29,7 @@ import 'package:flutter_hbb/models/terminal_model.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/http_service.dart' as http;
+import 'package:flutter_hbb/utils/platform_channel.dart';
 import 'package:tuple/tuple.dart';
 import 'package:image/image.dart' as img2;
 import 'package:flutter_svg/flutter_svg.dart';
@@ -753,7 +754,12 @@ class FfiModel with ChangeNotifier {
         debugPrint("closing all instances");
         Future.microtask(() async {
           await rustDeskWinManager.closeAllSubWindows();
-          windowManager.close();
+          await windowManager.setPreventClose(false);
+          await windowManager.close();
+          if (isMacOS) {
+            periodic_immediate(Duration(milliseconds: 30),
+                RdPlatformChannel.instance.terminate);
+          }
         });
         break;
       default:

@@ -102,8 +102,11 @@ pub fn core_main() -> Option<CoreMainAction> {
         // Because `--server` process is the System user's process. We can't get the arguments in `check_process()`.
         // We can assume that self service running means the server is also running on Windows.
         #[cfg(target_os = "windows")]
-        let should_check_start_tray = crate::platform::is_self_service_running()
-            && crate::platform::is_cur_exe_the_installed();
+        let should_check_start_tray = (crate::platform::is_self_service_running()
+            && crate::platform::is_cur_exe_the_installed())
+            // The custom client keeps a tray icon so the window can be
+            // reopened after being closed, including in portable mode.
+            || config::LocalConfig::get_option("custom-ui").trim() != "N";
         if should_check_start_tray && !crate::check_process("--tray", true) {
             #[cfg(target_os = "linux")]
             hbb_common::allow_err!(crate::platform::check_autostart_config());

@@ -2885,6 +2885,13 @@ Future<void> onActiveWindowChanged() async {
   print(
       "[MultiWindowHandler] active window changed: ${rustDeskWinManager.getActiveWindows()}");
   if (rustDeskWinManager.getActiveWindows().isEmpty) {
+    if (bind.mainGetLocalOption(key: 'custom-ui') != 'N') {
+      // The custom client keeps running in the background after its windows
+      // are closed, so incoming connections remain available. It is reopened
+      // from the tray icon (Windows), from the Dock (macOS), or by launching
+      // the app again.
+      return;
+    }
     // close all sub windows
     try {
       if (isLinux) {

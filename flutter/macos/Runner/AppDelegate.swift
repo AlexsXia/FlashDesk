@@ -9,7 +9,20 @@ class AppDelegate: FlutterAppDelegate {
     // https://github.com/leanflutter/window_manager/issues/214
     return false
   }
-    
+
+    // window_manager hides the main window instead of closing it, so the
+    // window must be brought back when the user clicks the Dock icon.
+    override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            for window in sender.windows where window is MainFlutterWindow {
+                window.deminiaturize(nil)
+                window.makeKeyAndOrderFront(nil)
+            }
+            sender.activate(ignoringOtherApps: true)
+        }
+        return true
+    }
+
     override func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
         if (launched) {
             handle_applicationShouldOpenUntitledFile();

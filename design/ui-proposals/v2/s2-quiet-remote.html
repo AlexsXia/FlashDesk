@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="remote.css">
+<style>
+  body { background: radial-gradient(900px 520px at 28% 10%, rgba(31,92,75,.20), rgba(31,92,75,0) 62%), #0d0f11; }
+  .board {
+    --m-bg: #F5F6F4; --m-tb: #F5F6F4; --m-canvas: #F5F6F4; --m-surface: #fff; --m-side: #F5F6F4;
+    --m-sel: #E7EDE8; --m-ink: #151815; --m-mut: #6E756E; --m-line: #E2E5DF; --m-field: #fff;
+    --m-accent: #1F5C4B; --m-on-accent: #fff; --m-r-sm: 6px; --m-radius: 10px;
+    --m-shadow: none;
+  }
+  .mini.login .login-card { border: 1px solid var(--m-line); }
+  .mini .mtb .t { font-weight: 500; }
+
+  .q-bar { position: absolute; left: 0; right: 0; top: 0; height: 36px; background: rgba(251,251,249,.97); border-bottom: 1px solid #E2E5DF; display: flex; align-items: center; padding: 0 14px; color: #151815; z-index: 5; }
+  .q-left { display: flex; align-items: center; gap: 8px; width: 300px; flex: none; }
+  .q-left b { font-size: 10px; font-weight: 600; }
+  .q-left .dot { width: 5px; height: 5px; border-radius: 50%; background: #2E7D5B; display: block; }
+  .q-left span { font-size: 8.5px; color: #6E756E; }
+  .q-tools { flex: 1; display: flex; justify-content: center; gap: 2px; }
+  .q-tool { width: 34px; height: 35px; display: flex; align-items: center; justify-content: center; color: #6E756E; position: relative; }
+  .q-tool.on { color: #1F5C4B; }
+  .q-tool.on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: #1F5C4B; }
+  .q-right { display: flex; align-items: center; gap: 14px; width: 300px; justify-content: flex-end; flex: none; font-size: 9px; color: #151815; }
+  .q-right .disc { margin-left: 4px; padding-left: 14px; border-left: 1px solid #E2E5DF; color: #8A3B36; font-weight: 500; }
+
+  .s2 .remote { top: 36px; background-image: url(../assets/radial-sky.jpg); }
+  .q-status { position: absolute; left: 14px; bottom: 12px; font-size: 8.5px; color: rgba(255,255,255,.88); text-shadow: 0 1px 5px rgba(0,0,0,.45); z-index: 5; letter-spacing: .2px; }
+
+  .q-panel { position: absolute; top: 36px; right: 0; bottom: 0; width: 300px; background: #FBFBF9; border-left: 1px solid #E2E5DF; z-index: 6; display: flex; flex-direction: column; color: #151815; }
+  .qp-head { height: 42px; display: flex; align-items: center; padding: 0 14px; font-size: 10px; font-weight: 600; border-bottom: 1px solid #E2E5DF; gap: 6px; }
+  .qp-head .x { margin-left: auto; color: #8A8F88; }
+  .qp-tabs { display: flex; gap: 16px; padding: 13px 14px 0; font-size: 8.5px; color: #6E756E; }
+  .qp-tab { padding-bottom: 6px; }
+  .qp-tab.on { color: #1F5C4B; font-weight: 600; border-bottom: 1px solid #1F5C4B; }
+  .qp-sec { padding: 16px 14px 0; font-size: 8px; color: #8A8F88; }
+  .qp-row { height: 36px; margin: 0 14px; display: flex; align-items: center; gap: 8px; font-size: 9px; border-bottom: 1px solid #ECEEE9; }
+  .qp-row .ic { color: #8A8F88; display: flex; flex: none; }
+  .qp-row .sz { margin-left: auto; color: #8A8F88; font-size: 8px; }
+  .qp-prog { margin: 16px 14px 0; height: 2px; background: #E6E8E2; }
+  .qp-prog::before { content: ""; display: block; width: 62%; height: 100%; background: #1F5C4B; }
+  .qp-foot { display: flex; justify-content: space-between; padding: 6px 14px; font-size: 8px; color: #6E756E; }
+  .qp-drop { flex: 1; margin: 14px; border: 1px dashed #DDE1DA; border-radius: 6px; background: #F7F8F5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: #8A8F88; font-size: 8px; }
+  .qp-drop b { color: #4D544D; font-size: 9px; font-weight: 500; }
+  .qp-link { margin: 0 14px 14px; text-align: center; font-size: 8.5px; color: #1F5C4B; }
+
+  .mremote2 { background: #F5F6F4; color: #151815; }
+  .mremote2 .statusbar { color: #151815; }
+  .mrtop2 { position: absolute; top: 0; left: 0; right: 0; height: 88px; background: #fff; border-bottom: 1px solid #E2E5DF; z-index: 5; }
+  .mrtop2 .row { position: absolute; left: 14px; right: 14px; bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .mr2back { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: #151815; }
+  .mr2name { font-size: 11px; font-weight: 600; }
+  .mr2meta { display: flex; align-items: center; gap: 5px; font-size: 8.5px; color: #6E756E; }
+  .mr2meta .dot { width: 5px; height: 5px; border-radius: 50%; background: #2E7D5B; display: block; }
+  .mr2full { margin-left: auto; color: #6E756E; display: flex; }
+  .mrview2 { position: absolute; top: 88px; bottom: 76px; left: 0; right: 0; overflow: hidden; background: #0b0d10; }
+  .mrview2 .remote { position: absolute; inset: auto; left: -99px; top: 0; width: 1440px; height: 900px; transform: scale(.7356); transform-origin: top left; background-image: url(../assets/radial-sky.jpg); }
+  .mrtools2 { position: absolute; bottom: 0; left: 0; right: 0; height: 76px; background: #fff; border-top: 1px solid #E2E5DF; display: flex; align-items: center; z-index: 5; }
+  .mt2 { flex: 1; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 8px; color: #6E756E; position: relative; }
+  .mt2.on { color: #1F5C4B; font-weight: 600; }
+  .mt2.on::before { content: ""; position: absolute; top: -1px; width: 18px; height: 2px; background: #1F5C4B; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 20h6M12 16.5V20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M4 8h15l-3-3M20 16H5l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v11H9.5L5 20V5.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 9.5h8M8 13h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="19" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M7 13.5h10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="2.8" fill="currentColor"/></symbol>
+  <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8.5 11V5.8a1.6 1.6 0 013.2 0V11M11.7 10.5V4.6a1.6 1.6 0 013.2 0v6M14.9 10.8V6.4a1.6 1.6 0 013.2 0v8.2c0 4-2.4 6.4-6.2 6.4-2.6 0-4.3-1.2-5.3-3.2l-2.2-4.3a1.7 1.7 0 012.9-1.7l2 2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M4.5 10a8 8 0 0113.8-4.2L21 8.5M21 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 14a8 8 0 01-13.8 4.2L3 15.5M3 20v-4.5h4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 5V3.8c0-.5.4-.8.8-.8h4.4c.4 0 .8.3.8.8V5" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="board">
+  <header class="board-head">
+    <div>
+      <div class="eyebrow">方案 02 · 远程会话</div>
+      <h1>留白<span>Session</span></h1>
+      <p class="lede">会话界面退到纸面之后：一条细分隔线代替厚重工具栏，文件抽屉贴着右边缘展开；手机端用上下两条白栏夹住远端画面。</p>
+    </div>
+    <div class="head-right">
+      <div class="palette">
+        <i style="background:#F5F6F4"></i><i style="background:#FFFFFF"></i><i style="background:#151815"></i><i style="background:#1F5C4B"></i><i style="background:#2E7D5B"></i>
+      </div>
+      <div class="head-cap">桌面会话 + iPhone 远程</div>
+    </div>
+  </header>
+
+  <div class="stage">
+    <div class="desk-wrap"><div class="desk-scale">
+      <div class="window remote-win s2">
+        <div class="q-bar">
+          <div class="q-left"><i class="dot"></i><b>书房 MacBook Pro</b><span>12 ms · 60 fps</span></div>
+          <div class="q-tools">
+            <div class="q-tool on"><svg width="16" height="16"><use href="#i-monitor"/></svg></div>
+            <div class="q-tool"><svg width="16" height="16"><use href="#i-keyboard"/></svg></div>
+            <div class="q-tool"><svg width="16" height="16"><use href="#i-clip"/></svg></div>
+            <div class="q-tool"><svg width="16" height="16"><use href="#i-chat"/></svg></div>
+            <div class="q-tool"><svg width="16" height="16"><use href="#i-mic"/></svg></div>
+            <div class="q-tool"><svg width="16" height="16"><use href="#i-record"/></svg></div>
+          </div>
+          <div class="q-right"><span>全屏</span><span>设置</span><span class="disc">断开</span></div>
+        </div>
+        <div class="remote">
+          <div class="menubar"><span class="apple">访达</span><span>文件</span><span>编辑</span><span>显示</span><span>前往</span><span>窗口</span><span>帮助</span><div class="mr"><span>12 月 1 日 9:41</span><span>Wi-Fi</span><span>100%</span></div></div>
+          <div class="rdoc">
+            <div class="rbar"><div class="dots"><i></i><i></i><i></i></div><span class="t">项目说明.pages</span><span class="r">Aa</span></div>
+            <div class="rbody">
+              <div class="rsb"><div class="on">文档</div><div>最近</div><div>共享</div><div>模板</div><div>回收站</div></div>
+              <div class="rpage"><h1>远程桌面协议</h1><div class="sub">FlashDesk · 设计稿 · 第 3 页</div><div class="lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="block"></div><div class="lines"><i></i><i></i><i></i><i></i></div></div>
+            </div>
+          </div>
+          <div class="dock"><i class="d-finder"></i><i class="d-safari"></i><i class="d-msg"></i><i class="d-notes"></i><i class="d-photos"></i><i class="d-term"></i></div>
+        </div>
+
+        <div class="q-status">H.264 · 2560 × 1600 · 自适应画质</div>
+
+        <div class="q-panel">
+          <div class="qp-head"><svg width="14" height="14"><use href="#i-transfer"/></svg>文件传输<span class="x"><svg width="13" height="13"><use href="#i-x"/></svg></span></div>
+          <div class="qp-tabs"><span class="qp-tab on">远程文件</span><span class="qp-tab">本地文件</span></div>
+          <div class="qp-sec">正在传输 · 2 个文件</div>
+          <div class="qp-row"><span class="ic"><svg width="12" height="12"><use href="#i-transfer"/></svg></span>design-assets.zip<span class="sz">48.2 MB</span></div>
+          <div class="qp-row"><span class="ic"><svg width="12" height="12"><use href="#i-transfer"/></svg></span>build.log<span class="sz">1.8 MB</span></div>
+          <div class="qp-sec">远程 / Documents</div>
+          <div class="qp-row"><span class="ic"><svg width="12" height="12"><use href="#i-transfer"/></svg></span>季度汇报.pages<span class="sz">12.4 MB</span></div>
+          <div class="qp-row"><span class="ic"><svg width="12" height="12"><use href="#i-transfer"/></svg></span>产品截图.png<span class="sz">4.1 MB</span></div>
+          <div class="qp-row"><span class="ic"><svg width="12" height="12"><use href="#i-transfer"/></svg></span>readme.md<span class="sz">18 KB</span></div>
+          <div class="qp-prog"></div>
+          <div class="qp-foot"><span>62% · 12.4 MB/s</span><span>剩余 8 秒</span></div>
+          <div class="qp-drop"><svg width="18" height="18"><use href="#i-transfer"/></svg><b>拖放文件到这里</b><span>或从本地选择</span></div>
+          <div class="qp-link">打开传输列表</div>
+        </div>
+      </div>
+    </div></div>
+
+    <div class="phone-wrap"><div class="phone-scale"><div class="phone"><div class="screen mremote2">
+      <div class="island"></div>
+      <div class="statusbar"><span>9:41</span><div class="sb-icons"><div class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></div><div class="wifi"></div><div class="batt"></div></div></div>
+      <div class="mrtop2"><div class="row"><div class="mr2back"><svg width="17" height="17"><use href="#i-back"/></svg></div><span class="mr2name">书房 MacBook Pro</span><span class="mr2meta"><i class="dot"></i>12 ms</span><div class="mr2full"><svg width="15" height="15"><use href="#i-expand"/></svg></div></div></div>
+      <div class="mrview2"><div class="remote">
+        <div class="menubar"><span class="apple">访达</span><span>文件</span><span>编辑</span><span>显示</span><span>前往</span><div class="mr"><span>9:41</span><span>100%</span></div></div>
+        <div class="rdoc"><div class="rbar"><div class="dots"><i></i><i></i><i></i></div><span class="t">项目说明.pages</span></div><div class="rbody"><div class="rsb"><div class="on">文档</div><div>最近</div><div>共享</div></div><div class="rpage"><h1>远程桌面协议</h1><div class="sub">FlashDesk · 设计稿</div><div class="lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="block"></div></div></div></div>
+        <div class="dock"><i class="d-finder"></i><i class="d-safari"></i><i class="d-msg"></i><i class="d-notes"></i><i class="d-photos"></i><i class="d-term"></i></div>
+      </div></div>
+      <div class="mrtools2">
+        <div class="mt2"><svg width="19" height="19"><use href="#i-keyboard"/></svg>键盘</div>
+        <div class="mt2 on"><svg width="19" height="19"><use href="#i-mouse"/></svg>鼠标</div>
+        <div class="mt2"><svg width="19" height="19"><use href="#i-hand"/></svg>手势</div>
+        <div class="mt2"><svg width="19" height="19"><use href="#i-rotate"/></svg>旋转</div>
+        <div class="mt2"><svg width="19" height="19"><use href="#i-more"/></svg>更多</div>
+      </div>
+    </div></div></div></div>
+  </div>
+
+  <div class="mini-row">
+    <div class="mini-wrap"><div class="mini-label"><b>登录</b>账号登录 / 注册</div><div class="mini login">
+      <div class="mtb"><div class="lights"><i></i><i></i><i></i></div><div class="t">FlashDesk</div></div>
+      <div class="mbody"><div class="login-card"><div class="lg">R</div><h3>登录到 FlashDesk</h3><div class="p">使用自建账号服务同步设备与壁纸</div><div class="f">账号 / 邮箱</div><div class="f">密码</div><div class="btn">登录</div><div class="link">没有账号？立即注册</div></div></div>
+    </div></div>
+    <div class="mini-wrap"><div class="mini-label"><b>设置</b>常规 / 安全 / 网络</div><div class="mini settings">
+      <div class="mtb"><div class="lights"><i></i><i></i><i></i></div><div class="t">设置</div></div>
+      <div class="mbody"><div class="set-nav"><div class="on">常规</div><div>安全</div><div>网络</div><div>显示</div><div>关于</div></div><div class="set-content"><h3>常规</h3><div class="sh">这台设备的基本行为</div><div class="set-row">开机自动启动<div class="toggle"></div></div><div class="set-row">接受远程控制<div class="toggle"></div></div><div class="set-row">剪贴板同步<div class="toggle"></div></div><div class="set-row">语言<span class="v">简体中文</span></div></div></div>
+    </div></div>
+    <div class="mini-wrap"><div class="mini-label"><b>文件传输</b>本地 ↔ 远程</div><div class="mini files">
+      <div class="mtb"><div class="lights"><i></i><i></i><i></i></div><div class="t">文件传输</div></div>
+      <div class="mbody"><div class="ft-head"><b>本地</b> ↔ <b>远程</b><span style="margin-left:auto">2 个任务</span></div><div class="ft-cols"><div class="ft-pane"><div class="pt">本地 / Downloads</div><div class="ft-row"><i></i>design-assets.zip<span class="sz">48 MB</span></div><div class="ft-row"><i></i>build.log<span class="sz">1.8 MB</span></div><div class="ft-row"><i></i>readme.md<span class="sz">18 KB</span></div></div><div class="ft-pane"><div class="pt">远程 / Documents</div><div class="ft-row"><i></i>季度汇报.pages<span class="sz">12 MB</span></div><div class="ft-row"><i></i>产品截图.png<span class="sz">4 MB</span></div><div class="ft-row"><i></i>notes.txt<span class="sz">2 KB</span></div></div></div><div class="ft-prog"></div><div class="ft-status"><span>design-assets.zip · 62%</span><span>12.4 MB/s · 剩余 8 秒</span></div></div>
+    </div></div>
+  </div>
+
+  <footer class="notes">
+    <div class="note"><b>细线工具栏</b>一条 36px 的纸白栏，选中项只用一条墨绿细线标记。</div>
+    <div class="note"><b>贴边抽屉</b>文件传输没有圆角和阴影，靠一条发丝线与远端画面分开。</div>
+    <div class="note"><b>移动远控</b>上下白栏夹住画面，状态与操作都退到边缘。</div>
+  </footer>
+</div>
+</body>
+</html>

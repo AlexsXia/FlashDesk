@@ -7,7 +7,7 @@ COPY src ./src
 RUN cargo build --release --locked
 
 FROM debian:bookworm@sha256:268fb24c39bca92d326dd83ea3abebe4a3f7751c804ffef23bb6d857dd343ff8
-COPY --from=build /app/target/release/rustdesk-account-server /usr/local/bin/account-server
+COPY --from=build /app/target/release/flashdesk-account-server /usr/local/bin/account-server
 ENV ACCOUNT_BIND=0.0.0.0:21114 \
     ACCOUNT_DB=/data/account.db
 VOLUME ["/data"]

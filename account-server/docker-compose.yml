@@ -1,7 +1,7 @@
 services:
   account-api:
     build: .
-    container_name: rustdesk-account-api
+    container_name: flashdesk-account-api
     restart: unless-stopped
     ports:
       - "21114:21114"

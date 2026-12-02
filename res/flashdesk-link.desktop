@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=FlashDesk
+NoDisplay=true
+MimeType=x-scheme-handler/flashdesk;
+TryExec=flashdesk
+Exec=flashdesk %u
+Icon=flashdesk
+Terminal=false
+Type=Application
+StartupNotify=false
+StartupWMClass=flashdesk

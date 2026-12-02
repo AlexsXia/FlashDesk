@@ -41,11 +41,11 @@ ACCOUNT_DB=/tmp/account.db ACCOUNT_BIND=127.0.0.1:21114 cargo run
 在服务器上：
 
 ```bash
-mkdir -p /opt/rustdesk-account
-# 将本目录上传到 /opt/rustdesk-account 后：
-cd /opt/rustdesk-account
+mkdir -p /opt/flashdesk-account
+# 将本目录上传到 /opt/flashdesk-account 后：
+cd /opt/flashdesk-account
 docker compose up -d --build
-docker logs -f rustdesk-account-api
+docker logs -f flashdesk-account-api
 ```
 
 确认服务正常：
@@ -70,14 +70,14 @@ tar czf account-backup-$(date +%F).tar.gz data/
 ### 升级
 
 ```bash
-cd /opt/rustdesk-account
+cd /opt/flashdesk-account
 docker compose up -d --build
 ```
 
 ### 重置数据（清空所有账号与设备）
 
 ```bash
-cd /opt/rustdesk-account
+cd /opt/flashdesk-account
 docker compose down
 rm -f data/account.db data/account.db-wal data/account.db-shm
 docker compose up -d
@@ -92,7 +92,7 @@ docker compose up -d
 客户端在首次启动且未配置服务器时，会自动填入：
 
 - API 服务（账号服务）：`http://62.234.206.217:21114`
-- rendezvous / relay：`120.26.144.120`
+- rendezvous / relay：`62.234.206.217`
 - key：`/opt/rustdesk-server/data/id_ed25519.pub` 的内容
 
 这些默认值在 `flutter/lib/custom_ui/xia_defaults.dart` 中维护；用户之后在设置里修改过服务器则不会被覆盖。

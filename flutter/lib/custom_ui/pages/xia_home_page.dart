@@ -16,7 +16,6 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../design/xia_tokens.dart';
@@ -1366,15 +1365,6 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 onTap: () => setState(() => _page = _HomePage.assist),
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _XiaActionChip(
-                icon: Icons.help_outline_rounded,
-                label: translate('Help and feedback'),
-                onTap: () =>
-                    unawaited(launchUrlString('https://rustdesk.com/docs/')),
-              ),
-            ),
           ],
         ),
       ],
@@ -2489,9 +2479,6 @@ class _XiaHomePageState extends State<XiaHomePage> {
                   case 'settings':
                     _showSettingsDialog();
                     break;
-                  case 'help':
-                    unawaited(launchUrlString('https://rustdesk.com/docs/'));
-                    break;
                   case 'about':
                     _showAboutDialog();
                     break;
@@ -2518,8 +2505,6 @@ class _XiaHomePageState extends State<XiaHomePage> {
               entriesBuilder: (context) => [
                 _menuItem(
                     'settings', Icons.settings_outlined, translate('Settings')),
-                _menuItem(
-                    'help', Icons.help_outline, translate('Help and feedback')),
                 _menuItem('about', Icons.info_outline, translate('About')),
                 if (gFFI.userModel.isLogin)
                   _menuItem('logout', Icons.logout, translate('Sign out')),

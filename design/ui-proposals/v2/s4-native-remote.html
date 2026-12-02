@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="remote.css">
+<style>
+  body { background: radial-gradient(900px 520px at 28% 10%, rgba(10,132,255,.16), rgba(10,132,255,0) 62%), #0d0f11; }
+  .board {
+    --m-bg: #ECECEC; --m-tb: #ECECEC; --m-canvas: #ECECEC; --m-surface: #fff; --m-side: #ECECEC;
+    --m-sel: #D9D9DE; --m-ink: #1D1D1F; --m-mut: #6E6E73; --m-line: #D6D6D6; --m-field: #fff;
+    --m-accent: #0A84FF; --m-on-accent: #fff; --m-r-sm: 6px; --m-radius: 10px;
+    --m-shadow: 0 12px 32px rgba(0,0,0,.14);
+  }
+  .mini.settings .set-nav { padding: 10px 8px; }
+  .mini.settings .set-nav div { position: relative; padding-left: 20px; }
+  .mini.settings .set-nav div::before { content: ""; position: absolute; left: 8px; top: 8px; width: 8px; height: 8px; border-radius: 2px; background: #8E8E93; }
+  .mini.settings .set-nav div:nth-child(1)::before { background: #0A84FF; }
+  .mini.settings .set-nav div:nth-child(2)::before { background: #34C759; }
+  .mini.settings .set-nav div:nth-child(3)::before { background: #5E5CE6; }
+  .mini.settings .set-nav div:nth-child(4)::before { background: #FF9500; }
+  .mini.settings .set-nav div:nth-child(5)::before { background: #8E8E93; }
+
+  .nbar { position: absolute; top: 0; left: 0; right: 0; height: 46px; background: #ECECEC; border-bottom: 1px solid #D6D6D6; display: flex; align-items: center; padding: 0 12px; color: #1D1D1F; z-index: 5; }
+  .nlts { display: flex; gap: 8px; width: 70px; flex: none; }
+  .nlts i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .nlts i:nth-child(1) { background: #ff5f57; }
+  .nlts i:nth-child(2) { background: #febc2e; }
+  .nlts i:nth-child(3) { background: #28c840; }
+  .ntitle { position: absolute; left: 0; right: 0; text-align: center; font-size: 11.5px; font-weight: 600; color: #1D1D1F; pointer-events: none; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .ntitle .dot { width: 5px; height: 5px; border-radius: 50%; background: #34C759; display: block; }
+  .ntools { margin-left: auto; display: flex; gap: 2px; align-items: center; }
+  .ntool { width: 30px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #4A4A4F; }
+  .ntool.on { color: #0A84FF; }
+  .nsep { width: 1px; height: 18px; background: #D0D0D4; margin: 0 6px; }
+  .ndisc { height: 28px; padding: 0 8px; border-radius: 6px; display: flex; align-items: center; gap: 5px; font-size: 9.5px; font-weight: 500; color: #FF3B30; }
+
+  .s4 .remote { top: 46px; background-image: url(../assets/mac-purple.jpg); }
+  .nstatus { position: absolute; left: 12px; bottom: 12px; height: 24px; padding: 0 9px; border-radius: 6px; background: rgba(0,0,0,.52); backdrop-filter: blur(10px); color: rgba(255,255,255,.92); font-size: 8.5px; display: flex; align-items: center; gap: 6px; z-index: 5; }
+  .nstatus .dot { width: 5px; height: 5px; border-radius: 50%; background: #34C759; display: block; }
+
+  .npanel { position: absolute; top: 46px; right: 0; bottom: 0; width: 300px; background: #F5F5F7; border-left: 1px solid #D6D6D6; z-index: 6; display: flex; flex-direction: column; color: #1D1D1F; }
+  .np-head { height: 38px; display: flex; align-items: center; padding: 0 12px; background: #ECECEC; border-bottom: 1px solid #D6D6D6; font-size: 10.5px; font-weight: 600; gap: 6px; }
+  .np-head .x { margin-left: auto; color: #8E8E93; }
+  .np-seg { margin: 10px 12px 0; height: 26px; background: #E3E3E7; border-radius: 6px; display: flex; padding: 2px; }
+  .np-seg span { flex: 1; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 8.5px; color: #6E6E73; }
+  .np-seg .on { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.14); color: #1D1D1F; font-weight: 500; }
+  .np-sec { padding: 12px 12px 0; font-size: 8px; color: #8E8E93; }
+  .np-row { height: 34px; margin: 0 12px; display: flex; align-items: center; gap: 7px; font-size: 9px; border-bottom: 1px solid #E5E5EA; }
+  .np-row .ic { color: #8E8E93; display: flex; flex: none; }
+  .np-row .sz { margin-left: auto; color: #8E8E93; font-size: 8px; }
+  .np-prog { margin: 12px 12px 0; height: 4px; border-radius: 2px; background: #E3E3E7; overflow: hidden; }
+  .np-prog::before { content: ""; display: block; width: 62%; height: 100%; background: #0A84FF; border-radius: 2px; }
+  .np-foot { display: flex; justify-content: space-between; padding: 6px 12px; font-size: 8px; color: #6E6E73; }
+  .np-drop { flex: 1; margin: 12px; border: 1px dashed #C7C7CC; border-radius: 8px; background: #FAFAFC; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: #8E8E93; font-size: 8px; }
+  .np-drop b { color: #48484A; font-size: 9px; font-weight: 500; }
+  .np-btn { margin: 0 12px 12px; height: 30px; border-radius: 6px; background: #0A84FF; color: #fff; font-size: 9.5px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 6px; }
+
+  .mremote4 { background: #000; color: #fff; }
+  .mremote4 .statusbar { color: #fff; z-index: 7; }
+  .mr4view { position: absolute; inset: 0; overflow: hidden; }
+  .mr4view .remote { position: absolute; inset: auto; left: -110px; top: 0; width: 1440px; height: 900px; transform: scale(.91778); transform-origin: top left; background-image: url(../assets/mac-purple.jpg); }
+  .mr4nav { position: absolute; top: 0; left: 0; right: 0; height: 92px; background: rgba(28,28,30,.68); backdrop-filter: blur(24px); border-bottom: .5px solid rgba(255,255,255,.16); z-index: 5; }
+  .mr4row { position: absolute; left: 8px; right: 12px; bottom: 4px; height: 44px; display: flex; align-items: center; }
+  .mr4back { display: flex; align-items: center; gap: 1px; color: #0A84FF; font-size: 14px; }
+  .mr4title { position: absolute; left: 78px; right: 78px; text-align: center; font-size: 12.5px; font-weight: 600; color: #fff; }
+  .mr4title span { display: block; margin-top: 1px; font-size: 8px; font-weight: 400; color: rgba(255,255,255,.56); }
+  .mr4done { margin-left: auto; color: #0A84FF; font-size: 14px; font-weight: 500; }
+  .mr4tools { position: absolute; bottom: 0; left: 0; right: 0; height: 83px; background: rgba(28,28,30,.68); backdrop-filter: blur(24px); border-top: .5px solid rgba(255,255,255,.16); display: flex; padding: 4px 6px 0; z-index: 5; }
+  .mt4 { flex: 1; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 9px; color: rgba(255,255,255,.72); }
+  .mt4.on { color: #0A84FF; }
+  .mr4home { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.92); z-index: 6; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 20h6M12 16.5V20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M4 8h15l-3-3M20 16H5l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v11H9.5L5 20V5.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 9.5h8M8 13h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="19" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M7 13.5h10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="2.8" fill="currentColor"/></symbol>
+  <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8.5 11V5.8a1.6 1.6 0 013.2 0V11M11.7 10.5V4.6a1.6 1.6 0 013.2 0v6M14.9 10.8V6.4a1.6 1.6 0 013.2 0v8.2c0 4-2.4 6.4-6.2 6.4-2.6 0-4.3-1.2-5.3-3.2l-2.2-4.3a1.7 1.7 0 012.9-1.7l2 2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M4.5 10a8 8 0 0113.8-4.2L21 8.5M21 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 14a8 8 0 01-13.8 4.2L3 15.5M3 20v-4.5h4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 5V3.8c0-.5.4-.8.8-.8h4.4c.4 0 .8.3.8.8V5" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M6.8 6.4a7.5 7.5 0 1010.4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+</svg>
+
+<div class="board">
+  <header class="board-head">
+    <div>
+      <div class="eyebrow">方案 04 · 远程会话</div>
+      <h1>原生<span>Session</span></h1>
+      <p class="lede">用系统自己的会话窗口：macOS 标题栏与工具条、右侧检查器，iOS 半透明导航栏与底部工具栏，不做额外装饰。</p>
+    </div>
+    <div class="head-right">
+      <div class="palette">
+        <i style="background:#ECECEC"></i><i style="background:#FFFFFF"></i><i style="background:#1D1D1F"></i><i style="background:#0A84FF"></i><i style="background:#34C759"></i>
+      </div>
+      <div class="head-cap">桌面会话 + iPhone 远程</div>
+    </div>
+  </header>
+
+  <div class="stage">
+    <div class="desk-wrap"><div class="desk-scale">
+      <div class="window remote-win s4">
+        <div class="nbar">
+          <div class="nlts"><i></i><i></i><i></i></div>
+          <div class="ntitle"><i class="dot"></i>书房 MacBook Pro</div>
+          <div class="ntools">
+            <div class="ntool on"><svg width="16" height="16"><use href="#i-monitor"/></svg></div>
+            <div class="ntool"><svg width="16" height="16"><use href="#i-keyboard"/></svg></div>
+            <div class="ntool"><svg width="16" height="16"><use href="#i-clip"/></svg></div>
+            <div class="ntool"><svg width="16" height="16"><use href="#i-chat"/></svg></div>
+            <div class="ntool"><svg width="16" height="16"><use href="#i-mic"/></svg></div>
+            <div class="ntool"><svg width="16" height="16"><use href="#i-record"/></svg></div>
+            <div class="nsep"></div>
+            <div class="ntool"><svg width="16" height="16"><use href="#i-expand"/></svg></div>
+            <div class="ntool"><svg width="16" height="16"><use href="#i-gear"/></svg></div>
+            <div class="ndisc"><svg width="14" height="14"><use href="#i-power"/></svg>断开</div>
+          </div>
+        </div>
+        <div class="remote">
+          <div class="menubar"><span class="apple">访达</span><span>文件</span><span>编辑</span><span>显示</span><span>前往</span><span>窗口</span><span>帮助</span><div class="mr"><span>12 月 1 日 9:41</span><span>Wi-Fi</span><span>100%</span></div></div>
+          <div class="rdoc">
+            <div class="rbar"><div class="dots"><i></i><i></i><i></i></div><span class="t">项目说明.pages</span><span class="r">Aa</span></div>
+            <div class="rbody">
+              <div class="rsb"><div class="on">文档</div><div>最近</div><div>共享</div><div>模板</div><div>回收站</div></div>
+              <div class="rpage"><h1>远程桌面协议</h1><div class="sub">FlashDesk · 设计稿 · 第 3 页</div><div class="lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="block"></div><div class="lines"><i></i><i></i><i></i><i></i></div></div>
+            </div>
+          </div>
+          <div class="dock"><i class="d-finder"></i><i class="d-safari"></i><i class="d-msg"></i><i class="d-notes"></i><i class="d-photos"></i><i class="d-term"></i></div>
+        </div>
+
+        <div class="nstatus"><i class="dot"></i>12 ms · 60 fps · H.264</div>
+
+        <div class="npanel">
+          <div class="np-head"><svg width="15" height="15"><use href="#i-transfer"/></svg>文件传输<span class="x"><svg width="14" height="14"><use href="#i-x"/></svg></span></div>
+          <div class="np-seg"><span class="on">远程文件</span><span>本地文件</span></div>
+          <div class="np-sec">正在传输 · 2 个文件</div>
+          <div class="np-row"><span class="ic"><svg width="12" height="12"><use href="#i-grid"/></svg></span>design-assets.zip<span class="sz">48.2 MB</span></div>
+          <div class="np-row"><span class="ic"><svg width="12" height="12"><use href="#i-transfer"/></svg></span>build.log<span class="sz">1.8 MB</span></div>
+          <div class="np-sec">远程 / Documents</div>
+          <div class="np-row"><span class="ic"><svg width="12" height="12"><use href="#i-grid"/></svg></span>季度汇报.pages<span class="sz">12.4 MB</span></div>
+          <div class="np-row"><span class="ic"><svg width="12" height="12"><use href="#i-grid"/></svg></span>产品截图.png<span class="sz">4.1 MB</span></div>
+          <div class="np-row"><span class="ic"><svg width="12" height="12"><use href="#i-grid"/></svg></span>readme.md<span class="sz">18 KB</span></div>
+          <div class="np-prog"></div>
+          <div class="np-foot"><span>62% · 12.4 MB/s</span><span>剩余 8 秒</span></div>
+          <div class="np-drop"><svg width="20" height="20"><use href="#i-transfer"/></svg><b>拖放文件到这里</b><span>或从本地选择文件</span></div>
+          <div class="np-btn"><svg width="14" height="14"><use href="#i-transfer"/></svg>打开传输列表</div>
+        </div>
+      </div>
+    </div></div>
+
+    <div class="phone-wrap"><div class="phone-scale"><div class="phone"><div class="screen mremote4">
+      <div class="island"></div>
+      <div class="statusbar"><span>9:41</span><div class="sb-icons"><div class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></div><div class="wifi"></div><div class="batt"></div></div></div>
+      <div class="mr4view"><div class="remote">
+        <div class="menubar"><span class="apple">访达</span><span>文件</span><span>编辑</span><span>显示</span><span>前往</span><div class="mr"><span>9:41</span><span>100%</span></div></div>
+        <div class="rdoc"><div class="rbar"><div class="dots"><i></i><i></i><i></i></div><span class="t">项目说明.pages</span></div><div class="rbody"><div class="rsb"><div class="on">文档</div><div>最近</div><div>共享</div></div><div class="rpage"><h1>远程桌面协议</h1><div class="sub">FlashDesk · 设计稿</div><div class="lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="block"></div></div></div></div>
+        <div class="dock"><i class="d-finder"></i><i class="d-safari"></i><i class="d-msg"></i><i class="d-notes"></i><i class="d-photos"></i><i class="d-term"></i></div>
+      </div></div>
+      <div class="mr4nav"><div class="mr4row"><div class="mr4back"><svg width="19" height="19"><use href="#i-back"/></svg>返回</div><div class="mr4title">书房 MacBook Pro<span>在线 · 12 ms</span></div><div class="mr4done">完成</div></div></div>
+      <div class="mr4tools">
+        <div class="mt4"><svg width="20" height="20"><use href="#i-keyboard"/></svg>键盘</div>
+        <div class="mt4 on"><svg width="20" height="20"><use href="#i-mouse"/></svg>鼠标</div>
+        <div class="mt4"><svg width="20" height="20"><use href="#i-hand"/></svg>手势</div>
+        <div class="mt4"><svg width="20" height="20"><use href="#i-rotate"/></svg>旋转</div>
+        <div class="mt4"><svg width="20" height="20"><use href="#i-gear"/></svg>更多</div>
+      </div>
+      <div class="mr4home"></div>
+    </div></div></div></div>
+  </div>
+
+  <div class="mini-row">
+    <div class="mini-wrap"><div class="mini-label"><b>登录</b>账号登录 / 注册</div><div class="mini login">
+      <div class="mtb"><div class="lights"><i></i><i></i><i></i></div><div class="t">FlashDesk</div></div>
+      <div class="mbody"><div class="login-card"><div class="lg">R</div><h3>登录到 FlashDesk</h3><div class="p">使用自建账号服务同步设备与壁纸</div><div class="f">账号 / 邮箱</div><div class="f">密码</div><div class="btn">登录</div><div class="link">没有账号？立即注册</div></div></div>
+    </div></div>
+    <div class="mini-wrap"><div class="mini-label"><b>设置</b>常规 / 安全 / 网络</div><div class="mini settings">
+      <div class="mtb"><div class="lights"><i></i><i></i><i></i></div><div class="t">设置</div></div>
+      <div class="mbody"><div class="set-nav"><div class="on">常规</div><div>安全</div><div>网络</div><div>显示</div><div>关于</div></div><div class="set-content"><h3>常规</h3><div class="sh">这台设备的基本行为</div><div class="set-row">开机自动启动<div class="toggle"></div></div><div class="set-row">接受远程控制<div class="toggle"></div></div><div class="set-row">剪贴板同步<div class="toggle"></div></div><div class="set-row">语言<span class="v">简体中文</span></div></div></div>
+    </div></div>
+    <div class="mini-wrap"><div class="mini-label"><b>文件传输</b>本地 ↔ 远程</div><div class="mini files">
+      <div class="mtb"><div class="lights"><i></i><i></i><i></i></div><div class="t">文件传输</div></div>
+      <div class="mbody"><div class="ft-head"><b>本地</b> ↔ <b>远程</b><span style="margin-left:auto">2 个任务</span></div><div class="ft-cols"><div class="ft-pane"><div class="pt">本地 / Downloads</div><div class="ft-row"><i></i>design-assets.zip<span class="sz">48 MB</span></div><div class="ft-row"><i></i>build.log<span class="sz">1.8 MB</span></div><div class="ft-row"><i></i>readme.md<span class="sz">18 KB</span></div></div><div class="ft-pane"><div class="pt">远程 / Documents</div><div class="ft-row"><i></i>季度汇报.pages<span class="sz">12 MB</span></div><div class="ft-row"><i></i>产品截图.png<span class="sz">4 MB</span></div><div class="ft-row"><i></i>notes.txt<span class="sz">2 KB</span></div></div></div><div class="ft-prog"></div><div class="ft-status"><span>design-assets.zip · 62%</span><span>12.4 MB/s · 剩余 8 秒</span></div></div>
+    </div></div>
+  </div>
+
+  <footer class="notes">
+    <div class="note"><b>系统标题栏</b>macOS 红绿灯、居中标题、原生工具栏与右侧检查器。</div>
+    <div class="note"><b>iOS 会话</b>半透明导航栏与底部工具栏，蓝色系统强调色，保留 Home 指示条。</div>
+    <div class="note"><b>文件检查器</b>原生分段控件与列表，传输进度使用系统蓝。</div>
+  </footer>
+</div>
+</body>
+</html>

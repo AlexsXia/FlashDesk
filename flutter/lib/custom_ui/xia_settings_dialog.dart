@@ -7,7 +7,6 @@ import 'package:flutter_hbb/common/widgets/api_server_warning.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 
 import 'design/xia_tokens.dart';
 import 'theme.dart';
@@ -632,12 +631,6 @@ class _XiaAboutPane extends StatelessWidget {
             xiaToast(translate('Copied'));
           },
         ),
-        _divider(),
-        _row(translate('Help and feedback'), '',
-            onTap: () => launchUrlString('https://rustdesk.com/docs/')),
-        _divider(),
-        _row(translate('Privacy policy'), '',
-            onTap: () => launchUrlString('https://rustdesk.com/privacy.html')),
       ],
     );
   }

@@ -54,12 +54,15 @@ extern "C" fn breakdown_signal_handler(sig: i32) {
     );
     if !info.is_empty() {
         #[cfg(target_os = "linux")]
-        linux::system_message(
-            "RustDesk",
-            &format!("Got signal {} and exit.{}", sig, info),
-            true,
-        )
-        .ok();
+        {
+            let app_name = hbb_common::config::APP_NAME.read().unwrap().clone();
+            linux::system_message(
+                &app_name,
+                &format!("Got signal {} and exit.{}", sig, info),
+                true,
+            )
+            .ok();
+        }
     }
     unsafe {
         #[allow(static_mut_refs)]

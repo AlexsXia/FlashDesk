@@ -10,7 +10,6 @@ import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/user_model.dart';
 import 'package:get/get.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 
 import '../design/xia_tokens.dart';
 import '../theme.dart';
@@ -607,14 +606,6 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
             icon: Icons.support_agent,
             label: translate('Remote assistance'),
             onTap: () => setState(() => _tab = 1),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _XiaQuickChip(
-            icon: Icons.help_outline_rounded,
-            label: translate('Help and feedback'),
-            onTap: _openHelp,
           ),
         ),
       ],
@@ -2124,9 +2115,6 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
                 _menuRow(Icons.info_outline, translate('About'),
                     () => unawaited(_showAbout())),
                 _menuDivider(),
-                _menuRow(Icons.help_outline, translate('Help and feedback'),
-                    _openHelp),
-                _menuDivider(),
                 _menuRow(Icons.headset_mic_outlined,
                     translate('Online support'), _openSupport),
                 _menuDivider(),
@@ -2191,16 +2179,11 @@ class _XiaMobileHomeState extends State<XiaMobileHome> {
     );
   }
 
-  void _openHelp() {
-    unawaited(launchUrlString('https://rustdesk.com/docs/'));
-  }
-
   void _openSupport() {
     showXiaDialog<void>(
       context,
       title: translate('Online support'),
-      message: translate(
-          'Online support is not available yet. See Help and feedback for documentation.'),
+      message: translate('Coming soon'),
       actions: [
         xiaDialogFilledButton(
             translate('Got it'), () => Navigator.of(context).pop()),

@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Purslane Tech Pte. Ltd." "\0"
-            VALUE "FileDescription", "RustDesk Remote Desktop" "\0"
+            VALUE "CompanyName", "FlashDesk contributors" "\0"
+            VALUE "FileDescription", "FlashDesk Remote Desktop" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "rustdesk" "\0"
-            VALUE "LegalCopyright", "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved." "\0"
-            VALUE "OriginalFilename", "rustdesk.exe" "\0"
-            VALUE "ProductName", "RustDesk" "\0"
+            VALUE "InternalName", "flashdesk" "\0"
+            VALUE "LegalCopyright", "Copyright © 2026 FlashDesk contributors. Based on RustDesk, Copyright © Purslane Tech Pte. Ltd." "\0"
+            VALUE "OriginalFilename", "flashdesk.exe" "\0"
+            VALUE "ProductName", "FlashDesk" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

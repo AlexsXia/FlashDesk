@@ -6,7 +6,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'xia_keymap.dart';
 
 /// Built-in rendezvous/relay server for this client.
-const xiaDefaultServer = '120.26.144.120';
+const xiaDefaultServer = '62.234.206.217';
 
 /// Built-in account (API) server for this client.
 const xiaDefaultApiServer = 'http://62.234.206.217:21114';

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  body { background: radial-gradient(900px 520px at 32% 10%, rgba(10,132,255,.14), rgba(10,132,255,0) 62%), #0d0f11; }
+  .window { background: #fff; color: #1D1D1F; font-size: 12px; font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif; }
+  .titlebar { background: #ECECEC; border-bottom: 1px solid #C8C8C8; color: #6E6E73; }
+  .app { display: flex; flex-direction: column; background: #fff; font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif; }
+
+  .toolbar { height: 46px; background: #ECECEC; border-bottom: 1px solid #C8C8C8; display: flex; align-items: center; padding: 0 14px; gap: 10px; flex: none; }
+  .toolbar .tt { font-size: 13px; font-weight: 600; color: #1D1D1F; }
+  .toolbar .sep { width: 1px; height: 18px; background: #C8C8C8; margin: 0 4px; }
+  .toolbar .tspace { flex: 1; }
+  .tsearch { width: 200px; height: 26px; background: #fff; border: 1px solid #C8C8C8; border-radius: 6px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; color: #8E8E93; }
+  .tbtn { width: 26px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #4A4A4F; }
+  .tbtn.blue { background: #0A84FF; color: #fff; }
+
+  .panes { display: flex; height: 816px; min-height: 0; }
+  .sidebar { width: 196px; background: #ECECEC; border-right: 1px solid #C8C8C8; padding: 10px 8px; display: flex; flex-direction: column; flex: none; }
+  .sgroup { margin: 12px 8px 4px; font-size: 11px; color: #6E6E73; font-weight: 600; }
+  .srow { height: 28px; border-radius: 6px; display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; color: #1D1D1F; }
+  .srow.sel { background: #D9D9DE; font-weight: 600; }
+  .srow svg { color: #4A4A4F; }
+  .srow .cnt { margin-left: auto; font-size: 10.5px; color: #8E8E93; }
+  .sidebar .spacer { flex: 1; }
+  .acct { display: flex; align-items: center; gap: 8px; padding: 8px; border-top: 1px solid #C8C8C8; }
+  .acct .av { width: 22px; height: 22px; border-radius: 50%; background: #0A84FF; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 600; }
+  .acct .nm { font-size: 11px; font-weight: 500; }
+  .acct .st { margin-left: auto; color: #34C759; }
+
+  .listpane { width: 296px; border-right: 1px solid #C8C8C8; display: flex; flex-direction: column; flex: none; background: #fff; }
+  .lhead { height: 34px; display: flex; align-items: center; padding: 0 12px; border-bottom: 1px solid #E5E5E5; font-size: 11px; color: #6E6E73; }
+  .lhead b { color: #1D1D1F; font-size: 12px; font-weight: 600; }
+  .lgroup { height: 24px; display: flex; align-items: center; padding: 0 12px; font-size: 10.5px; color: #8E8E93; }
+  .lrow { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 12px; }
+  .lrow.sel { background: #0A84FF; color: #fff; }
+  .lrow .th { width: 40px; height: 26px; border-radius: 4px; overflow: hidden; flex: none; border: 1px solid rgba(0,0,0,.08); }
+  .lrow .th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .lrow .nm { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
+  .lrow .id { font-size: 10px; color: #8E8E93; margin-top: 2px; }
+  .lrow.sel .id { color: rgba(255,255,255,.78); }
+  .lrow .rt { margin-left: auto; font-size: 10px; color: #8E8E93; }
+  .lrow.sel .rt { color: rgba(255,255,255,.85); }
+  .lfoot { margin-top: auto; border-top: 1px solid #E5E5E5; padding: 9px 12px; font-size: 10px; color: #8E8E93; display: flex; }
+  .lfoot span { margin-left: auto; }
+  .dot.on { background: #34C759; }
+  .lrow.sel .dot.on { background: #fff; }
+
+  .preview { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #fff; }
+  .pstage { height: 470px; background: #F1F1F4; border-bottom: 1px solid #C8C8C8; display: flex; align-items: center; justify-content: center; position: relative; }
+  .pstage .shot { width: 640px; height: 360px; border-radius: 4px; overflow: hidden; box-shadow: 0 18px 44px rgba(0,0,0,.20); border: 1px solid rgba(0,0,0,.10); }
+  .pstage .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pstage .badge { position: absolute; left: 16px; top: 14px; height: 22px; padding: 0 9px; border-radius: 11px; background: rgba(255,255,255,.82); color: #1D1D1F; font-size: 9.5px; display: flex; align-items: center; gap: 5px; }
+  .pinfo { flex: 1; padding: 16px 24px 18px; display: flex; flex-direction: column; }
+  .pinfo .head { display: flex; align-items: flex-start; }
+  .pinfo h2 { font-size: 20px; font-weight: 600; letter-spacing: -.2px; }
+  .pinfo .meta { margin-top: 4px; font-size: 11px; color: #8E8E93; display: flex; gap: 8px; align-items: center; }
+  .pinfo .meta .on { color: #34C759; display: flex; align-items: center; gap: 4px; }
+  .pinfo .go { margin-left: auto; height: 32px; padding: 0 16px; background: #0A84FF; color: #fff; border-radius: 6px; font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .pacts { display: flex; gap: 8px; margin-top: 12px; }
+  .pact { height: 30px; padding: 0 11px; border: 1px solid #C8C8C8; border-radius: 6px; background: #fff; font-size: 10.5px; color: #1D1D1F; display: flex; align-items: center; gap: 6px; }
+  .sep2 { height: 1px; background: #E5E5E5; margin: 14px 0 4px; }
+  .props { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  .prop { height: 28px; display: flex; align-items: center; font-size: 10.5px; border-bottom: 1px solid #F0F0F0; }
+  .prop b { font-weight: 400; color: #8E8E93; }
+  .prop span { margin-left: auto; color: #1D1D1F; }
+  .pfoot { margin-top: auto; font-size: 9.5px; color: #AEAEB2; }
+
+  .screen { background: #F2F2F7; color: #000; font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif; }
+  .statusbar { color: #000; }
+  .nhead { padding: 6px 18px 0; display: flex; align-items: flex-end; }
+  .nhead h1 { font-size: 34px; font-weight: 700; letter-spacing: -.8px; }
+  .nhead .plus { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; background: rgba(120,120,128,.14); display: flex; align-items: center; justify-content: center; color: #0A84FF; margin-bottom: 4px; }
+  .nsearch { margin: 10px 16px 0; height: 36px; border-radius: 10px; background: #E4E4E9; display: flex; align-items: center; gap: 6px; padding: 0 9px; font-size: 13px; color: #8E8E93; }
+  .ngroup { margin: 16px 18px 6px; font-size: 12px; color: #6E6E73; display: flex; }
+  .ngroup span { margin-left: auto; color: #8E8E93; }
+  .ncard { margin: 0 16px; background: #fff; border-radius: 12px; overflow: hidden; }
+  .nfeat { margin: 0 16px; background: #fff; border-radius: 12px; padding: 8px; }
+  .nfeat .im { height: 150px; border-radius: 10px; overflow: hidden; }
+  .nfeat .im img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .nfeat .row { display: flex; align-items: center; padding: 9px 4px 2px; }
+  .nfeat .nm { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .nfeat .id { font-size: 11px; color: #8E8E93; margin-top: 2px; }
+  .nfeat .go { margin-left: auto; height: 28px; padding: 0 13px; border-radius: 6px; background: #0A84FF; color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: center; }
+  .nrow { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 12px; position: relative; }
+  .nrow + .nrow::before { content: ""; position: absolute; left: 58px; right: 0; top: 0; height: 1px; background: #E5E5EA; }
+  .nrow .th { width: 40px; height: 26px; border-radius: 4px; overflow: hidden; flex: none; }
+  .nrow .th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .nrow .nm { font-size: 15px; font-weight: 500; display: flex; align-items: center; gap: 5px; }
+  .nrow .id { font-size: 11px; color: #8E8E93; margin-top: 2px; }
+  .nrow .ch { margin-left: auto; color: #C7C7CC; }
+  .nrow .st { margin-left: auto; font-size: 11px; color: #8E8E93; }
+  .nrow .st.on { color: #34C759; }
+  .nquicks { margin: 0 16px; background: #fff; border-radius: 12px; overflow: hidden; }
+  .nquick { height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 12px; font-size: 15px; position: relative; }
+  .nquick + .nquick::before { content: ""; position: absolute; left: 38px; right: 0; top: 0; height: 1px; background: #E5E5EA; }
+  .nquick svg { color: #0A84FF; }
+  .nquick .ch { margin-left: auto; color: #C7C7CC; }
+  .tabbar { height: 66px; background: rgba(249,249,249,.96); border-top: 1px solid #D1D1D6; padding-bottom: 9px; }
+  .tab { color: #8E8E93; }
+  .tab.on { color: #0A84FF; font-weight: 600; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 20h6M12 16.5V20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7 10l3 2.5L7 15M12.5 15H17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M4 8h15l-3-3M20 16H5l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.8 12S6.2 6.5 12 6.5 21.2 12 21.2 12 17.8 17.5 12 17.5 2.8 12 2.8 12z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-cast" viewBox="0 0 24 24"><path d="M4 17.5V19h2.5M4 13.5A7 7 0 0111 20.5M4 9.5A11 11 0 0115 20.5M4 5.5h16v9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-support" viewBox="0 0 24 24"><path d="M4.5 13v-1a7.5 7.5 0 0115 0v1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="3" y="12.5" width="4" height="6" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="17" y="12.5" width="4" height="6" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M19 18.5c0 1.4-1.6 2.5-4 2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 20c.7-4 3.4-6 7-6s6.3 2 7 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4.4l2.3 4.9 5.2.7-3.8 3.6.9 5.2-4.6-2.5-4.6 2.5.9-5.2L4.5 10l5.2-.7L12 4.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="board">
+  <header class="board-head">
+    <div>
+      <div class="eyebrow">方案 04 · 系统原生</div>
+      <h1>原生<span>Native</span></h1>
+      <p class="lede">像系统自带的应用：三栏、工具栏、分组列表和系统蓝；没有自定义装饰，设备与壁纸成为窗口里的内容。</p>
+    </div>
+    <div class="head-right">
+      <div class="palette">
+        <i style="background:#ECECEC"></i><i style="background:#FFFFFF"></i><i style="background:#1D1D1F"></i><i style="background:#0A84FF"></i><i style="background:#34C759"></i>
+      </div>
+      <div class="head-cap">桌面 + iPhone</div>
+    </div>
+  </header>
+
+  <div class="stage">
+    <div class="desk-wrap"><div class="desk-scale">
+      <div class="window">
+        <div class="titlebar">
+          <div class="lights"><i></i><i></i><i></i></div>
+          <div class="win-title">FlashDesk</div>
+          <div class="tb-right"><svg width="15" height="15"><use href="#i-search"/></svg><svg width="15" height="15"><use href="#i-gear"/></svg></div>
+        </div>
+        <div class="app">
+          <div class="toolbar">
+            <div class="tbtn"><svg width="16" height="16"><use href="#i-grid"/></svg></div>
+            <div class="tt">我的设备</div>
+            <div class="sep"></div>
+            <div class="tbtn"><svg width="15" height="15"><use href="#i-support"/></svg></div>
+            <div class="tspace"></div>
+            <div class="tsearch"><svg width="13" height="13"><use href="#i-search"/></svg>搜索</div>
+            <div class="tbtn blue"><svg width="14" height="14"><use href="#i-plus"/></svg></div>
+          </div>
+          <div class="panes">
+            <aside class="sidebar">
+              <div class="sgroup">设备</div>
+              <div class="srow sel"><svg width="14" height="14"><use href="#i-grid"/></svg>全部设备<span class="cnt">4</span></div>
+              <div class="srow"><svg width="14" height="14"><use href="#i-monitor"/></svg>在线设备<span class="cnt">2</span></div>
+              <div class="srow"><svg width="14" height="14"><use href="#i-star"/></svg>收藏</div>
+              <div class="sgroup">协助</div>
+              <div class="srow"><svg width="14" height="14"><use href="#i-support"/></svg>发起协助</div>
+              <div class="srow"><svg width="14" height="14"><use href="#i-transfer"/></svg>文件传输</div>
+              <div class="spacer"></div>
+              <div class="acct"><div class="av">夏</div><div class="nm">我的账号</div><div class="st"><i class="dot on"></i></div></div>
+            </aside>
+            <section class="listpane">
+              <div class="lhead"><b>全部设备</b><span style="margin-left:auto">2 台在线</span></div>
+              <div class="lgroup">在线 · 2</div>
+              <div class="lrow sel">
+                <div class="th"><img src="../assets/sonoma.jpg" alt=""></div>
+                <div><div class="nm">书房 MacBook Pro <i class="dot on"></i></div><div class="id">483 291 607 · 12 ms</div></div>
+                <div class="rt">刚刚</div>
+              </div>
+              <div class="lrow">
+                <div class="th"><img src="../assets/mac-blue.jpg" alt=""></div>
+                <div><div class="nm">客厅 Windows <i class="dot on"></i></div><div class="id">726 105 884 · 28 ms</div></div>
+                <div class="rt">昨天</div>
+              </div>
+              <div class="lgroup">离线 · 2</div>
+              <div class="lrow">
+                <div class="th"><img src="../assets/mac-purple.jpg" alt=""></div>
+                <div><div class="nm">办公室 iMac <i class="dot"></i></div><div class="id">390 442 118</div></div>
+                <div class="rt">3 天前</div>
+              </div>
+              <div class="lrow">
+                <div class="th"><img src="../assets/imac-green.jpg" alt=""></div>
+                <div><div class="nm">测试机 Ubuntu <i class="dot"></i></div><div class="id">815 730 962</div></div>
+                <div class="rt">12 天前</div>
+              </div>
+              <div class="lgroup">收藏 · 2</div>
+              <div class="lrow">
+                <div class="th"><img src="../assets/radial-sky.jpg" alt=""></div>
+                <div><div class="nm">会议室 Mac mini</div><div class="id">508 214 773</div></div>
+              </div>
+              <div class="lrow">
+                <div class="th"><img src="../assets/mac-yellow.jpg" alt=""></div>
+                <div><div class="nm">iPhone 15 Pro</div><div class="id">264 878 015</div></div>
+              </div>
+              <div class="lfoot">通过账号同步<span>刚刚</span></div>
+            </section>
+            <section class="preview">
+              <div class="pstage">
+                <div class="badge"><i class="dot on"></i>在线 · 12 ms</div>
+                <div class="shot"><img src="../assets/sonoma.jpg" alt=""></div>
+              </div>
+              <div class="pinfo">
+                <div class="head">
+                  <div>
+                    <h2>书房 MacBook Pro</h2>
+                    <div class="meta"><span class="on"><i class="dot on"></i>在线</span><span>483 291 607</span><span>macOS 15.3</span></div>
+                  </div>
+                  <div class="go"><svg width="14" height="14"><use href="#i-monitor"/></svg>连接</div>
+                </div>
+                <div class="pacts">
+                  <div class="pact"><svg width="14" height="14"><use href="#i-transfer"/></svg>文件传输</div>
+                  <div class="pact"><svg width="14" height="14"><use href="#i-eye"/></svg>仅观看</div>
+                  <div class="pact"><svg width="14" height="14"><use href="#i-terminal"/></svg>终端</div>
+                  <div class="pact"><svg width="14" height="14"><use href="#i-more"/></svg>更多</div>
+                </div>
+                <div class="sep2"></div>
+                <div class="props">
+                  <div class="prop"><b>设备编号</b><span>483 291 607</span></div>
+                  <div class="prop"><b>平台</b><span>macOS 15.3</span></div>
+                  <div class="prop"><b>分辨率</b><span>1920 × 1200</span></div>
+                  <div class="prop"><b>分组</b><span>书房</span></div>
+                  <div class="prop"><b>最近在线</b><span>刚刚</span></div>
+                  <div class="prop"><b>连接质量</b><span>12 ms</span></div>
+                </div>
+                <div class="pfoot">账号设备 · 端到端加密 · 壁纸由设备每 6 小时同步</div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div></div>
+
+    <div class="phone-wrap"><div class="phone-scale"><div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="statusbar"><span>9:41</span><div class="sb-icons"><div class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></div><div class="wifi"></div><div class="batt"></div></div></div>
+      <div class="nhead">
+        <h1>设备</h1>
+        <div class="plus"><svg width="16" height="16"><use href="#i-plus"/></svg></div>
+      </div>
+      <div class="nsearch"><svg width="14" height="14"><use href="#i-search"/></svg>搜索</div>
+      <div class="ngroup">最近使用<span>刚刚</span></div>
+      <div class="nfeat">
+        <div class="im"><img src="../assets/sonoma.jpg" alt=""></div>
+        <div class="row">
+          <div><div class="nm">书房 MacBook Pro <i class="dot on"></i></div><div class="id">483 291 607 · macOS 15.3</div></div>
+          <div class="go">连接</div>
+        </div>
+      </div>
+      <div class="ngroup">我的设备<span>4 台</span></div>
+      <div class="ncard">
+        <div class="nrow">
+          <div class="th"><img src="../assets/mac-blue.jpg" alt=""></div>
+          <div><div class="nm">客厅 Windows <i class="dot on"></i></div><div class="id">726 105 884</div></div>
+          <div class="st on">在线</div>
+        </div>
+        <div class="nrow">
+          <div class="th"><img src="../assets/mac-purple.jpg" alt=""></div>
+          <div><div class="nm">办公室 iMac <i class="dot"></i></div><div class="id">390 442 118</div></div>
+          <div class="st">3 天前</div>
+        </div>
+        <div class="nrow">
+          <div class="th"><img src="../assets/imac-green.jpg" alt=""></div>
+          <div><div class="nm">测试机 Ubuntu <i class="dot"></i></div><div class="id">815 730 962</div></div>
+          <div class="st">12 天前</div>
+        </div>
+        <div class="nrow">
+          <div class="th"><img src="../assets/mac-yellow.jpg" alt=""></div>
+          <div><div class="nm">iPhone 15 Pro <i class="dot on"></i></div><div class="id">此设备</div></div>
+          <div class="st on">在线</div>
+        </div>
+      </div>
+      <div class="ngroup">快捷操作</div>
+      <div class="nquicks">
+        <div class="nquick"><svg width="16" height="16"><use href="#i-transfer"/></svg>文件传输<span class="ch"><svg width="13" height="13"><use href="#i-chev"/></svg></span></div>
+        <div class="nquick"><svg width="16" height="16"><use href="#i-support"/></svg>发起协助<span class="ch"><svg width="13" height="13"><use href="#i-chev"/></svg></span></div>
+      </div>
+      <div class="tabbar">
+        <div class="tab on"><svg width="19" height="19"><use href="#i-monitor"/></svg>设备</div>
+        <div class="tab"><svg width="19" height="19"><use href="#i-support"/></svg>协助</div>
+        <div class="tab"><svg width="19" height="19"><use href="#i-user"/></svg>我的</div>
+      </div>
+    </div></div></div></div>
+  </div>
+
+  <footer class="notes">
+    <div class="note"><b>气质</b>安静、熟悉、不抢戏；系统蓝只用于选中和主操作。</div>
+    <div class="note"><b>版式</b>桌面改三栏（侧栏 / 设备列表 / 预览），手机回到 iOS 分组列表。</div>
+    <div class="note"><b>落地</b>布局改动最大；控件尺寸、分隔线和字号都要按系统规范重做。</div>
+  </footer>
+</div>
+</body>
+</html>

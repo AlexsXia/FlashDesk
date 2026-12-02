@@ -1714,7 +1714,7 @@ class RustdeskImpl {
   }
 
   bool isCustomClient({dynamic hint}) {
-    // is_custom_client() checks if app name is not "RustDesk"
+    // is_custom_client() checks if app name is not the upstream default
     return mainGetAppNameSync(hint: hint) != "RustDesk";
   }
 

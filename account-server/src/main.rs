@@ -271,6 +271,8 @@ struct DeviceCtx {
     id: String,
     #[serde(default)]
     uuid: String,
+    #[serde(default, rename = "deviceInfo")]
+    device_info: Option<DeviceInfo>,
 }
 
 #[derive(Deserialize)]
@@ -700,7 +702,13 @@ async fn current_user(
 ) -> Result<Json<Value>, ApiError> {
     let body = with_db(&state, move |conn| {
         let user = auth_user(conn, &headers)?;
-        bind_device(conn, &user, ctx.id.trim(), ctx.uuid.trim(), None)?;
+        bind_device(
+            conn,
+            &user,
+            ctx.id.trim(),
+            ctx.uuid.trim(),
+            ctx.device_info.as_ref(),
+        )?;
         let mut payload = user_payload(&user);
         payload["device_secret"] = json!(account_device_secret(conn, user.id)?);
         Ok(payload)

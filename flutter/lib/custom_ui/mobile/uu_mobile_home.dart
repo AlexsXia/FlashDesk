@@ -127,9 +127,12 @@ class _UuMobileHomeState extends State<UuMobileHome> {
   String get _localId =>
       gFFI.serverModel.serverId.text.replaceAll(' ', '').trim();
 
-  bool _isIosPeer(Peer peer) {
+  bool _isMobilePeer(Peer peer) {
     final p = peer.platform.toLowerCase();
-    return p.contains('ios') || p.contains('iphone') || p.contains('ipad');
+    return p.contains('android') ||
+        p.contains('ios') ||
+        p.contains('iphone') ||
+        p.contains('ipad');
   }
 
   List<Peer> _connectable(Iterable<Peer> peers) {
@@ -138,7 +141,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
 
   bool _isLocalPeer(Peer peer) => _localId.isNotEmpty && peer.id == _localId;
 
-  bool _canControl(Peer peer) => !_isLocalPeer(peer) && !_isIosPeer(peer);
+  bool _canControl(Peer peer) => !_isLocalPeer(peer) && !_isMobilePeer(peer);
 
   List<Peer> _accountPeers() => _connectable(gFFI.abModel.currentAbPeers);
 
@@ -748,12 +751,18 @@ class _UuMobileHomeState extends State<UuMobileHome> {
                 shape: const CircleBorder(),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: () => unawaited(_connect(peer)),
-                  child: const SizedBox(
+                  onTap: _canControl(peer)
+                      ? () => unawaited(_connect(peer))
+                      : () => _openDetail(peer),
+                  child: SizedBox(
                     width: 44,
                     height: 44,
-                    child: Icon(Icons.desktop_windows,
-                        size: 21, color: Colors.white),
+                    child: Icon(
+                        _canControl(peer)
+                            ? Icons.desktop_windows
+                            : Icons.info_outline,
+                        size: 21,
+                        color: Colors.white),
                   ),
                 ),
               ),

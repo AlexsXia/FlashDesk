@@ -1166,5 +1166,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("You can add up to 4 keys", ""),
         ("Zoom the screen", ""),
         ("{} is not supported yet. Stay tuned.", ""),
+        ("Phones and tablets can't be controlled remotely", ""),
     ].iter().cloned().collect();
 }

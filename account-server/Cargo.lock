@@ -512,7 +512,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustdesk-account-server"
+name = "flashdesk-account-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",

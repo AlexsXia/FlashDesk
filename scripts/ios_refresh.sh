@@ -4,18 +4,18 @@
 # 逻辑与 /Users/alex/project/readbook/scripts/refresh_install.sh 一致。
 set -uo pipefail
 
-ROOT="/Users/alex/project/rustdesk/flutter"
+ROOT="/Users/xiashisong/project/rustdesk/flutter"
 DEVICE_ID="00008150-000918560C04401C"
-BUNDLE_ID="com.psrcaus75d.rustdesk"
-LOG="$HOME/Library/Logs/rustdesk-refresh.log"
-STATE_DIR="$HOME/Library/Application Support/rustdesk"
+BUNDLE_ID="com.xiashisong.flashdesk"
+LOG="$HOME/Library/Logs/flashdesk-refresh.log"
+STATE_DIR="$HOME/Library/Application Support/flashdesk"
 PROFILE_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
 BACKUP_DIR="$STATE_DIR/profiles"
 DERIVED="$ROOT/build/ios_refresh"
 APP="$DERIVED/Build/Products/Release-iphoneos/Runner.app"
 FLUTTER="/Users/alex/development/flutter-3.44.9/bin/flutter"
 XCODEBUILD="/usr/bin/xcodebuild"
-RUST_LIB="/Users/alex/project/rustdesk/target/aarch64-apple-ios/release/liblibrustdesk.a"
+RUST_LIB="/Users/xiashisong/project/rustdesk/target/aarch64-apple-ios/release/liblibrustdesk.a"
 export PATH="/Users/alex/development/flutter-3.44.9/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 mkdir -p "$(dirname "$LOG")" "$BACKUP_DIR"
@@ -127,11 +127,11 @@ if ! "$XCODEBUILD" -workspace "$ROOT/ios/Runner.xcworkspace" -scheme Runner \
       >> "$LOG" 2>&1; then
   restore_profiles
   say "构建失败（多半是 Apple ID 登录失效或描述文件问题），已还原描述文件"
-  /usr/bin/osascript -e 'display notification "续签失败，请打开 Xcode 确认 Apple ID 登录状态" with title "RustDesk 无法自动续签"' >/dev/null 2>&1
+  /usr/bin/osascript -e 'display notification "续签失败，请打开 Xcode 确认 Apple ID 登录状态" with title "FlashDesk 无法自动续签"' >/dev/null 2>&1
   exit 1
 fi
 
-[ -d "$APP" ] || APP="$DERIVED/Build/Products/Release-iphoneos/RustDesk.app"
+[ -d "$APP" ] || APP="$DERIVED/Build/Products/Release-iphoneos/FlashDesk.app"
 [ -d "$APP" ] || { say "构建产物缺失"; exit 1; }
 
 # 8) 装回手机并启动

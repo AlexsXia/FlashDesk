@@ -6,7 +6,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'uu_keymap.dart';
 
 /// Built-in rendezvous/relay server for this client.
-const uuDefaultServer = '120.26.144.120';
+const uuDefaultServer = '62.234.206.217';
 
 /// Built-in account (API) server for this client.
 const uuDefaultApiServer = 'http://62.234.206.217:21114';

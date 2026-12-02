@@ -1,6 +1,6 @@
 //! Self-hosted account service for the UU-style client.
 //!
-//! Implements the subset of the RustDesk account API the client uses for
+//! Implements the subset of the account API the client uses for
 //! register / login / logout, plus the legacy address book (`/api/ab`) which
 //! is where the account's device list lives. Every device that logs in is
 //! bound to the account and merged into the address book, so all clients of

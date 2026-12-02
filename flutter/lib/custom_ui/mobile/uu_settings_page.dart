@@ -8,7 +8,6 @@ import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart' show showServerSettings;
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 
 import '../design/uu_tokens.dart';
 import '../theme.dart';
@@ -439,20 +438,6 @@ class _UuSettingsPageState extends State<UuSettingsPage> {
                 icon: Icons.info_outline,
                 title: translate('About'),
                 onTap: () => unawaited(_showAbout()),
-              ),
-              _divider(),
-              _navRow(
-                icon: Icons.help_outline,
-                title: translate('Help and feedback'),
-                onTap: () =>
-                    launchUrlString('https://rustdesk.com/docs/'),
-              ),
-              _divider(),
-              _navRow(
-                icon: Icons.privacy_tip_outlined,
-                title: translate('Privacy policy'),
-                onTap: () =>
-                    launchUrlString('https://rustdesk.com/privacy.html'),
               ),
               _divider(),
               _navRow(

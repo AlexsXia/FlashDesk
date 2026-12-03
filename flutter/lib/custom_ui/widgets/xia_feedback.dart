@@ -75,25 +75,37 @@ class _XiaToastState extends State<_XiaToast>
               child: ScaleTransition(
                 scale: Tween<double>(begin: 0.96, end: 1).animate(
                     CurvedAnimation(parent: _controller, curve: Curves.easeOut)),
-                child: Container(
-                  constraints: BoxConstraints(
-                    maxWidth: MediaQuery.of(context).size.width * 0.8,
-                  ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                  decoration: BoxDecoration(
-                    color: XiaColors.toastBackground,
-                    borderRadius: BorderRadius.circular(XiaRadius.pill),
-                  ),
-                  child: Text(
-                    widget.message,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      height: 1.35,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Container(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.of(context).size.width * 0.8,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 11),
+                    decoration: BoxDecoration(
+                      color: XiaColors.surface,
+                      borderRadius: BorderRadius.circular(XiaRadius.pill),
+                      border: Border.all(color: XiaColors.border),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x24161A22),
+                          blurRadius: 28,
+                          offset: Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      widget.message,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: XiaColors.textPrimary,
+                        fontSize: 13,
+                        height: 1.35,
+                        decoration: TextDecoration.none,
+                      ),
                     ),
                   ),
                 ),
@@ -256,6 +268,7 @@ class XiaTextField extends StatelessWidget {
     this.obscure = false,
     this.autofocus = false,
     this.keyboardType,
+    this.onChanged,
     this.onSubmitted,
   });
 
@@ -264,6 +277,7 @@ class XiaTextField extends StatelessWidget {
   final bool obscure;
   final bool autofocus;
   final TextInputType? keyboardType;
+  final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
   @override
@@ -273,6 +287,7 @@ class XiaTextField extends StatelessWidget {
       obscureText: obscure,
       autofocus: autofocus,
       keyboardType: keyboardType,
+      onChanged: onChanged,
       onSubmitted: onSubmitted,
       style: TextStyle(color: XiaColors.textPrimary, fontSize: 15),
       decoration: InputDecoration(

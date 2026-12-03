@@ -1167,5 +1167,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Zoom the screen", ""),
         ("{} is not supported yet. Stay tuned.", ""),
         ("Phones and tablets can't be controlled remotely", ""),
+        ("When closing the window", ""),
+        ("Hide to menu bar", ""),
+        ("Hide to tray", ""),
+        ("Exit the app", ""),
+        ("Show main window", ""),
     ].iter().cloned().collect();
 }

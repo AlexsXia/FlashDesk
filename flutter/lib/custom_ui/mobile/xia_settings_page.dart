@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
-import 'package:flutter_hbb/mobile/widgets/dialog.dart' show showServerSettings;
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 
@@ -13,10 +12,12 @@ import '../design/xia_tokens.dart';
 import '../theme.dart';
 import '../xia_defaults.dart';
 import '../xia_keymap.dart';
+import '../xia_server_options.dart';
 import '../widgets/xia_account.dart';
 import '../widgets/xia_feedback.dart';
 import 'xia_keymap_overlay.dart';
 import 'xia_mobile_login_page.dart';
+import 'xia_server_address_dialog.dart';
 
 const _danger = XiaColors.danger;
 
@@ -363,9 +364,12 @@ class _XiaSettingsPageState extends State<XiaSettingsPage> {
               _navRow(
                 icon: Icons.dns_outlined,
                 title: translate('Server'),
-                subtitle: translate('ID/Relay Server'),
-                onTap: () => showServerSettings(
-                    gFFI.dialogManager, (_) => setState(() {})),
+                subtitle: xiaCurrentServerAddress(),
+                onTap: () async {
+                  if (await showXiaServerAddressDialog(context) && mounted) {
+                    setState(() {});
+                  }
+                },
               ),
             ]),
             _sectionLabel(translate('Actions')),

@@ -69,6 +69,7 @@ class XiaMenuItem<T> extends XiaMenuEntry<T> {
     this.enabled = true,
     this.trailing,
     this.height = 42,
+    this.checkLeading = false,
   });
 
   final T value;
@@ -79,6 +80,9 @@ class XiaMenuItem<T> extends XiaMenuEntry<T> {
   final bool enabled;
   final Widget? trailing;
   final double height;
+
+  /// Places the selection check in a leading gutter, macOS menu style.
+  final bool checkLeading;
 }
 
 class XiaMenuCaption<T> extends XiaMenuEntry<T> {
@@ -474,6 +478,15 @@ class _XiaMenuRowState<T> extends State<_XiaMenuRow<T>> {
             ),
             child: Row(
               children: [
+                if (item.checkLeading) ...[
+                  SizedBox(
+                    width: 18,
+                    child: item.selected
+                        ? Icon(Icons.check, size: 15, color: style.selected)
+                        : null,
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 if (item.icon != null) ...[
                   Icon(item.icon, size: 18, color: iconColor),
                   const SizedBox(width: 12),
@@ -489,7 +502,7 @@ class _XiaMenuRowState<T> extends State<_XiaMenuRow<T>> {
                     ),
                   ),
                 ),
-                if (item.selected) ...[
+                if (item.selected && !item.checkLeading) ...[
                   const SizedBox(width: 8),
                   Icon(Icons.check, size: 15, color: style.selected),
                 ],

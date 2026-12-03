@@ -42,4 +42,12 @@ class RdPlatformChannel {
     assert(isMacOS);
     return _hostMethodChannel.invokeMethod("terminate");
   }
+
+  /// Show or hide the Dock icon. Hidden means the app lives in the menu bar
+  /// only while its window is closed.
+  Future<void> setDockIconVisible(bool visible) {
+    assert(isMacOS);
+    return _hostMethodChannel
+        .invokeMethod("setDockIconVisible", {"visible": visible});
+  }
 }

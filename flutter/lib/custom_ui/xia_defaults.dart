@@ -4,12 +4,14 @@ import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 
 import 'xia_keymap.dart';
+import 'xia_server_address.dart';
+import 'xia_view_style.dart';
 
 /// Built-in rendezvous/relay server for this client.
-const xiaDefaultServer = '62.234.206.217';
+const xiaDefaultServer = xiaOfficialServerHost;
 
 /// Built-in account (API) server for this client.
-const xiaDefaultApiServer = 'http://62.234.206.217:21114';
+const xiaDefaultApiServer = xiaDefaultServerAddress;
 
 /// Public key of the built-in server (`id_ed25519.pub`).
 const xiaDefaultServerKey = 'RVLGia9OPjX4YfLTkL8PolQ82aznKixdV3D8ZAUE1yQ=';
@@ -48,15 +50,23 @@ Future<void> applyXiaInputDefaults() async {
   }
 }
 
-/// 桌面远控默认按窗口自适应缩放，避免 Retina 高分屏画面大于窗口、
-/// 指针移动时画面跟着平移。用户手动选过缩放方式（非空）时保持其选择。
+/// 桌面远控默认按窗口自适应缩放，避免 Retina 高分屏画面只占中间一小块、
+/// 指针移到黑边后与远端光标错位。在自定义菜单里选过缩放方式后以选择为准。
 Future<void> applyXiaViewStyle(FFI ffi) async {
-  final style = await bind.sessionGetViewStyle(sessionId: ffi.sessionId);
-  if (style == null || style.isNotEmpty) {
+  String? sessionStyle;
+  for (var i = 0; i < 20; i++) {
+    sessionStyle = await bind.sessionGetViewStyle(sessionId: ffi.sessionId);
+    if (sessionStyle != null) break;
+    await Future.delayed(const Duration(milliseconds: 100));
+  }
+  if (sessionStyle == null) {
     return;
   }
-  await bind.sessionSetViewStyle(
-      sessionId: ffi.sessionId, value: kRemoteViewStyleAdaptive);
+  final preferred = bind.mainGetLocalOption(key: xiaViewStyleOption).trim();
+  final style = xiaResolveViewStyle(preferred, sessionStyle);
+  if (style != sessionStyle) {
+    await bind.sessionSetViewStyle(sessionId: ffi.sessionId, value: style);
+  }
   await ffi.canvasModel.updateViewStyle();
 }
 

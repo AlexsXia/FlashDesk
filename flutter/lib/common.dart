@@ -30,7 +30,9 @@ import 'package:window_size/window_size.dart' as window_size;
 
 import '../consts.dart';
 import 'common/widgets/overlay.dart';
+import 'custom_ui/design/xia_tokens.dart';
 import 'custom_ui/xia_defaults.dart';
+import 'custom_ui/xia_settings_style.dart';
 import 'custom_ui/widgets/xia_menu.dart';
 import 'mobile/pages/file_manager_page.dart';
 import 'mobile/pages/remote_page.dart';
@@ -739,6 +741,10 @@ Future<void> windowOnTop(int? id) async {
   print("Bring window '$id' on top");
   if (id == null) {
     // main window
+    if (isMacOS) {
+      // Bring the Dock icon back after the window was closed to the menu bar.
+      await RdPlatformChannel.instance.setDockIconVisible(true);
+    }
     if (stateGlobal.isMinimized) {
       await windowManager.restore();
     }
@@ -2265,6 +2271,17 @@ setEnvTerminalAdmin() {
 
 // uri link handler
 bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
+  if (uri == null && uriString != null) {
+    uri = Uri.tryParse(uriString);
+  }
+  // Sent by the tray menu to quit the app (Windows forwards it as a uni link).
+  if (uri != null &&
+      uri.authority == 'close' &&
+      uri.path.isEmpty &&
+      '${uri.scheme}://' == bind.mainUriPrefixSync()) {
+    quitApp();
+    return true;
+  }
   List<String>? args;
   if (cmdArgs != null && cmdArgs.isNotEmpty) {
     args = cmdArgs;
@@ -2878,6 +2895,22 @@ bool isRunningInPortableMode() {
     return false;
   }
   return bool.hasEnvironment(kEnvPortableExecutable);
+}
+
+/// Quits the whole app: close every window, allow the main window to close and
+/// terminate the process on macOS.
+Future<void> quitApp() async {
+  try {
+    await rustDeskWinManager.closeAllSubWindows();
+  } catch (err) {
+    debugPrintStack(label: '$err');
+  }
+  await windowManager.setPreventClose(false);
+  await windowManager.close();
+  if (isMacOS) {
+    periodic_immediate(
+        Duration(milliseconds: 30), RdPlatformChannel.instance.terminate);
+  }
 }
 
 /// Window status callback
@@ -3740,18 +3773,22 @@ class ComboBox extends StatelessWidget {
     current = keys[index];
     return Obx(() {
       final selectedValue = ref.value;
+      final xia = XiaSettingsStyle.active;
       final trigger = Container(
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: enabled
-                ? MyTheme.color(context).border2 ?? MyTheme.border
-                : MyTheme.border,
-          ),
-          borderRadius:
-              BorderRadius.circular(8), //border raiuds of dropdown button
-        ),
-        height: 42, // should be the height of a TextField
-        padding: const EdgeInsets.only(left: 15, right: 15),
+        decoration: xia
+            ? null
+            : BoxDecoration(
+                border: Border.all(
+                  color: enabled
+                      ? MyTheme.color(context).border2 ?? MyTheme.border
+                      : MyTheme.border,
+                ),
+                borderRadius:
+                    BorderRadius.circular(8), //border raiuds of dropdown button
+              ),
+        height: xia ? 30 : 42,
+        padding:
+            xia ? const EdgeInsets.only(right: 16) : const EdgeInsets.only(left: 15, right: 15),
         child: Row(
           children: [
             Expanded(
@@ -3759,14 +3796,18 @@ class ComboBox extends StatelessWidget {
                 selectedValue,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                textAlign: xia ? TextAlign.end : TextAlign.start,
                 style: TextStyle(
-                    fontSize: 15,
+                    fontSize: xia ? 13 : 15,
                     color: enabled
                         ? Theme.of(context).textTheme.titleMedium?.color
                         : disabledTextColor(context, enabled)),
               ),
             ),
-            const Icon(Icons.expand_more_sharp, size: 20),
+            if (xia) const SizedBox(width: 6),
+            Icon(xia ? Icons.unfold_more : Icons.expand_more_sharp,
+                size: xia ? 14 : 20,
+                color: xia ? XiaColors.textSecondary : null),
           ],
         ),
       );

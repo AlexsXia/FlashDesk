@@ -235,6 +235,11 @@ class MainFlutterWindow: NSWindow {
                 case "terminate":
                     NSApplication.shared.terminate(self)
                     result(nil)
+                case "setDockIconVisible":
+                    let arg = call.arguments as? [String: Any]
+                    let visible = arg?["visible"] as? Bool ?? true
+                    _ = NSApplication.shared.setActivationPolicy(visible ? .regular : .accessory)
+                    result(nil)
                 case "canRecordAudio":
                     switch AVCaptureDevice.authorizationStatus(for: .audio) {
                     case .authorized:

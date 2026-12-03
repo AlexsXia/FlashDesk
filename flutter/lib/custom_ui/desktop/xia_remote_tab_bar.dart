@@ -18,6 +18,7 @@ import 'package:get/get.dart';
 
 import '../design/xia_tokens.dart';
 import '../xia_defaults.dart';
+import '../xia_view_style.dart';
 import '../xia_wallpaper.dart';
 import '../widgets/xia_exit_confirm.dart';
 import '../widgets/xia_menu.dart';
@@ -396,11 +397,13 @@ class _XiaControlMenuState extends State<XiaControlMenu> {
 
   Future<void> _load() async {
     final quality = await bind.sessionGetImageQuality(sessionId: _sessionId);
-    final viewStyle = await bind.sessionGetViewStyle(sessionId: _sessionId);
+    final viewStyle =
+        await bind.sessionGetViewStyle(sessionId: _sessionId) ?? '';
+    final preferred = bind.mainGetLocalOption(key: xiaViewStyleOption).trim();
     if (!mounted) return;
     setState(() {
       _quality = quality ?? '';
-      _viewStyle = viewStyle ?? '';
+      _viewStyle = xiaResolveViewStyle(preferred, viewStyle);
     });
   }
 
@@ -410,6 +413,7 @@ class _XiaControlMenuState extends State<XiaControlMenu> {
   }
 
   Future<void> _setViewStyle(String value) async {
+    await bind.mainSetLocalOption(key: xiaViewStyleOption, value: value);
     await bind.sessionSetViewStyle(sessionId: _sessionId, value: value);
     await widget.page.ffi.canvasModel.updateViewStyle();
     if (mounted) setState(() => _viewStyle = value);

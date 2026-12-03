@@ -1319,7 +1319,7 @@ fn get_api_server_(api: String, custom: String) -> String {
             return format!("http://{}", s);
         }
     }
-    "http://62.234.206.217:21114".to_owned()
+    "https://flashdesk.xiashisong.cn".to_owned()
 }
 
 #[inline]

@@ -462,8 +462,7 @@ class _UuMobileHomeState extends State<UuMobileHome> {
               final favorites =
                   _favoritePeers().where((p) => p.id != featureId).toList();
               final favoriteIds = favorites.map((p) => p.id).toSet();
-              final account =
-                  _accountPeers().where((p) => p.id != featureId).toList();
+              final account = _accountPeers();
               final recent = _recentOnly(account)
                   .where((peer) =>
                       !favoriteIds.contains(peer.id) && peer.id != featureId)

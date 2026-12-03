@@ -13,6 +13,9 @@ class AppDelegate: FlutterAppDelegate {
     // window_manager hides the main window instead of closing it, so the
     // window must be brought back when the user clicks the Dock icon.
     override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // Reopening the window from Launchpad/Finder restores the Dock icon
+        // after the window had been closed to the menu bar.
+        _ = sender.setActivationPolicy(.regular)
         if !flag {
             for window in sender.windows where window is MainFlutterWindow {
                 window.deminiaturize(nil)

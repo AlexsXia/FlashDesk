@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
-import 'package:flutter_hbb/mobile/widgets/dialog.dart' show showServerSettings;
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 
@@ -13,10 +12,12 @@ import '../design/uu_tokens.dart';
 import '../theme.dart';
 import '../uu_defaults.dart';
 import '../uu_keymap.dart';
+import '../uu_server_options.dart';
 import '../widgets/uu_account.dart';
 import '../widgets/uu_feedback.dart';
 import 'uu_keymap_overlay.dart';
 import 'uu_mobile_login_page.dart';
+import 'uu_server_address_dialog.dart';
 
 const _danger = UuColors.danger;
 
@@ -363,9 +364,12 @@ class _UuSettingsPageState extends State<UuSettingsPage> {
               _navRow(
                 icon: Icons.dns_outlined,
                 title: translate('Server'),
-                subtitle: translate('ID/Relay Server'),
-                onTap: () => showServerSettings(
-                    gFFI.dialogManager, (_) => setState(() {})),
+                subtitle: uuCurrentServerAddress(),
+                onTap: () async {
+                  if (await showUuServerAddressDialog(context) && mounted) {
+                    setState(() {});
+                  }
+                },
               ),
             ]),
             _sectionLabel(translate('Actions')),

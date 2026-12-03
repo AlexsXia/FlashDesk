@@ -43,6 +43,15 @@ class UuColors {
   static Color get background =>
       _dark ? const Color(0xFF101216) : const Color(0xFFF4F7FB);
   static Color get surface => _dark ? const Color(0xFF1A1D23) : Colors.white;
+
+  /// Page and card pair of the settings surface: unlike the regular chrome
+  /// (white cards on grey), the custom settings dialog follows the reference
+  /// design with near-white cards on a white page.
+  static Color get settingsPage => _dark ? background : Colors.white;
+  static Color get settingsCard =>
+      _dark ? surface : const Color(0xFFFAFAFA);
+  static Color get settingsButton =>
+      _dark ? hoverStrong : const Color(0xFFEBEBED);
   static Color get surfaceAlt =>
       _dark ? const Color(0xFF15181D) : const Color(0xFFF8FAFD);
   static Color get divider =>

@@ -3,14 +3,22 @@ use crate::client::translate;
 use crate::ipc::Data;
 #[cfg(windows)]
 use hbb_common::tokio;
-use hbb_common::{allow_err, log};
 use base::config::keys;
+use hbb_common::{allow_err, config, log};
 use std::sync::{Arc, Mutex};
 #[cfg(windows)]
 use std::time::Duration;
 
+/// The custom client shows a menu bar / tray icon with its own menu and keeps
+/// running while the main window is closed.
+fn is_custom_client() -> bool {
+    config::LocalConfig::get_option("custom-ui").trim() != "N"
+}
+
 pub fn start_tray() {
-    if crate::ui_interface::get_builtin_option(keys::OPTION_HIDE_TRAY) == "Y" {
+    if crate::ui_interface::get_builtin_option(keys::OPTION_HIDE_TRAY) == "Y"
+        && !is_custom_client()
+    {
         #[cfg(not(target_os = "macos"))]
         {
             return;
@@ -64,18 +72,26 @@ fn make_tray() -> hbb_common::ResultType<()> {
     let mut event_loop = EventLoopBuilder::new().build();
 
     let tray_menu = Menu::new();
+    let custom_ui = is_custom_client();
+    // On Linux the app is quit through the stock menu, which already works there.
+    let custom_menu = custom_ui && cfg!(any(target_os = "macos", target_os = "windows"));
     let hide_stop_service = crate::ui_interface::get_builtin_option(
         keys::OPTION_HIDE_STOP_SERVICE,
     ) == "Y";
     // The tray icon is only shown when the service is running, so we don't need to check
     // the `stop-service` option here.
-    let quit_i = if !hide_stop_service {
+    let quit_i = if !custom_menu && !hide_stop_service {
         Some(MenuItem::new(translate("Stop service".to_owned()), true, None))
     } else {
         None
     };
     let open_i = MenuItem::new(translate("Open".to_owned()), true, None);
-    if let Some(quit_i) = &quit_i {
+    // The custom client mirrors the UU menu bar menu: show the window or quit.
+    let show_i = MenuItem::new(translate("Show main window".to_owned()), true, None);
+    let custom_quit_i = MenuItem::new(translate("Quit".to_owned()), true, None);
+    if custom_menu {
+        tray_menu.append_items(&[&show_i, &custom_quit_i]).ok();
+    } else if let Some(quit_i) = &quit_i {
         tray_menu.append_items(&[&open_i, quit_i]).ok();
     } else {
         tray_menu.append_items(&[&open_i]).ok();
@@ -135,6 +151,17 @@ fn make_tray() -> hbb_common::ResultType<()> {
     });
     #[cfg(windows)]
     let mut last_click = std::time::Instant::now();
+    // A tray spawned by the custom client's GUI goes away together with it, so
+    // quitting the app from its own close button also removes the icon.
+    let parent_pid = if std::env::args().any(|arg| arg == "--quit-with-gui") {
+        let mut sys = hbb_common::sysinfo::System::new();
+        sys.refresh_processes();
+        sys.process((std::process::id() as usize).into())
+            .and_then(|p| p.parent())
+    } else {
+        None
+    };
+    let mut parent_check_time = std::time::Instant::now();
     #[cfg(target_os = "macos")]
     {
         use tao::platform::macos::EventLoopExtMacOS;
@@ -145,10 +172,24 @@ fn make_tray() -> hbb_common::ResultType<()> {
             std::time::Instant::now() + std::time::Duration::from_millis(100),
         );
 
+        if let Some(parent_pid) = parent_pid {
+            if parent_check_time.elapsed() >= std::time::Duration::from_secs(1) {
+                parent_check_time = std::time::Instant::now();
+                let mut sys = hbb_common::sysinfo::System::new();
+                sys.refresh_processes();
+                if sys.process(parent_pid).is_none() {
+                    *control_flow = ControlFlow::Exit;
+                    return;
+                }
+            }
+        }
+
         if let tao::event::Event::NewEvents(tao::event::StartCause::Init) = event {
             // for fixing https://github.com/rustdesk/rustdesk/discussions/10210#discussioncomment-14600745
             // so we start tray, but not to show it
-            if crate::ui_interface::get_builtin_option(keys::OPTION_HIDE_TRAY) == "Y" {
+            if crate::ui_interface::get_builtin_option(keys::OPTION_HIDE_TRAY) == "Y"
+                && !custom_ui
+            {
                 return;
             }
             // We create the icon once the event loop is actually running
@@ -188,7 +229,28 @@ fn make_tray() -> hbb_common::ResultType<()> {
         }
 
         if let Ok(event) = menu_channel.try_recv() {
-            if let Some(quit_i) = &quit_i {
+            if custom_menu {
+                if event.id == show_i.id() {
+                    open_func();
+                } else if event.id == custom_quit_i.id() {
+                    // Quit the running app, then take this icon down with it.
+                    #[cfg(target_os = "macos")]
+                    let _ = crate::ipc::close_all_instances();
+                    #[cfg(windows)]
+                    {
+                        use winapi::um::winuser::WM_USER;
+                        let _ = crate::platform::send_message_to_hnwd(
+                            &crate::platform::FLUTTER_RUNNER_WIN32_WINDOW_CLASS,
+                            &crate::get_app_name(),
+                            (WM_USER + 2) as _,
+                            &format!("{}close", crate::get_uri_prefix()),
+                            false,
+                        );
+                    }
+                    *control_flow = ControlFlow::Exit;
+                    return;
+                }
+            } else if let Some(quit_i) = &quit_i {
                 if event.id == quit_i.id() {
                     /* failed in windows, seems no permission to check system process
                     if !crate::check_process("--server", false) {

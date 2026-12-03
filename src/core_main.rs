@@ -111,8 +111,23 @@ pub fn core_main() -> Option<CoreMainAction> {
         if should_check_start_tray && !crate::check_process("--tray", true) {
             #[cfg(target_os = "linux")]
             hbb_common::allow_err!(crate::platform::check_autostart_config());
-            hbb_common::allow_err!(crate::run_me(vec!["--tray"]));
+            // The custom client's tray only serves its GUI and goes away with
+            // it; the stock tray keeps running for the service.
+            if config::LocalConfig::get_option("custom-ui").trim() != "N" {
+                hbb_common::allow_err!(crate::run_me(vec!["--tray", "--quit-with-gui"]));
+            } else {
+                hbb_common::allow_err!(crate::run_me(vec!["--tray"]));
+            }
         }
+    }
+    // The custom client owns a menu bar icon while it runs, so closing the
+    // window can hide it to the menu bar.
+    #[cfg(target_os = "macos")]
+    if args.is_empty()
+        && config::LocalConfig::get_option("custom-ui").trim() != "N"
+        && !crate::check_process("--tray", true)
+    {
+        hbb_common::allow_err!(crate::run_me(vec!["--tray", "--quit-with-gui"]));
     }
     #[cfg(not(debug_assertions))]
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -407,7 +422,11 @@ pub fn core_main() -> Option<CoreMainAction> {
             #[cfg(target_os = "macos")]
             {
                 let handler = std::thread::spawn(move || crate::start_server(true, false));
-                crate::tray::start_tray();
+                // The custom client's GUI owns the menu bar icon, so the
+                // service process must not add a second one.
+                if config::LocalConfig::get_option("custom-ui").trim() == "N" {
+                    crate::tray::start_tray();
+                }
                 // prevent server exit when encountering errors from tray
                 hbb_common::allow_err!(handler.join());
             }

@@ -26,6 +26,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
+import '../../custom_ui/design/uu_tokens.dart';
+import '../../custom_ui/uu_close_action.dart';
+import '../../custom_ui/uu_settings_style.dart';
+import '../../custom_ui/widgets/uu_menu.dart';
 
 const double _kTabWidth = 200;
 const double _kTabHeight = 42;
@@ -414,6 +418,8 @@ class _GeneralState extends State<_General> {
     return ListView(
       controller: scrollController,
       children: [
+        if (!isWeb && bind.mainGetLocalOption(key: 'custom-ui') != 'N')
+          const UuCloseActionCard(),
         if (!isWeb) service(),
         theme(),
         _Card(title: 'Language', children: [language()]),
@@ -422,7 +428,8 @@ class _GeneralState extends State<_General> {
         if (!isWeb) record(context),
         if (!isWeb) WaylandCard(),
         other(),
-        if (!bind.isIncomingOnly()) keyboardShortcuts(),
+        if (!UuSettingsStyle.active && !bind.isIncomingOnly())
+          keyboardShortcuts(),
       ],
     ).marginOnly(bottom: _kListViewBottomMargin);
   }
@@ -1859,7 +1866,10 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
                     children: [
                       Text(
                         translate(title),
-                        style: TextStyle(fontSize: _kContentFontSize),
+                        style: TextStyle(
+                            fontSize: UuSettingsStyle.active
+                                ? 13
+                                : _kContentFontSize),
                       ),
                       SizedBox(width: 5),
                       Icon(
@@ -1878,8 +1888,43 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
             )
           : Text(
               translate(title),
-              style: TextStyle(fontSize: _kContentFontSize),
+              style: TextStyle(
+                  fontSize:
+                      UuSettingsStyle.active ? 13 : _kContentFontSize),
             );
+
+      if (UuSettingsStyle.active) {
+        return InkWell(
+          onTap: locked ? null : onTap,
+          hoverColor: UuColors.hoverTint,
+          child: Opacity(
+            opacity: locked ? 0.5 : 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(child: titleWidget),
+                  if (trailing != null) ...[
+                    const SizedBox(width: 6),
+                    trailing is Switch
+                        ? SizedBox(
+                            width: 44,
+                            height: 28,
+                            child: FittedBox(
+                              fit: BoxFit.contain,
+                              child: trailing,
+                            ),
+                          )
+                        : trailing,
+                  ] else if (onTap != null)
+                    Icon(Icons.chevron_right,
+                        size: 16, color: UuColors.textTertiary),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
 
       return ListTile(
         leading: Icon(icon, color: _accentColor),
@@ -1916,7 +1961,9 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
 
     final outgoingOnly = bind.isOutgoingOnly();
 
-    final divider = const Divider(height: 1, indent: 16, endIndent: 16);
+    final divider = UuSettingsStyle.active
+        ? const Divider(height: 1, thickness: 1)
+        : const Divider(height: 1, indent: 16, endIndent: 16);
     return _Card(
       title: 'Network',
       children: [
@@ -2689,6 +2736,7 @@ Widget _Card(
     {required String title,
     required List<Widget> children,
     List<Widget>? title_suffix}) {
+  if (UuSettingsStyle.active) return _uuCard(title, children, title_suffix);
   return Row(
     children: [
       Flexible(
@@ -2719,6 +2767,269 @@ Widget _Card(
       ),
     ],
   );
+}
+
+Widget _uuCard(
+    String title, List<Widget> children, List<Widget>? title_suffix) {
+  // A leading run of radio options becomes a single row whose trailing value
+  // opens a drop-down, so the group no longer costs one row per choice.
+  final leadingOptions = <_UuRadioOption>[];
+  for (final child in children) {
+    if (child is _UuRadioOption) {
+      leadingOptions.add(child);
+    } else {
+      break;
+    }
+  }
+  if (leadingOptions.length >= 2 && title.isNotEmpty) {
+    return _UuChoiceCard(
+      title: title,
+      options: leadingOptions,
+      rest: children.sublist(leadingOptions.length),
+    );
+  }
+  final rows = <Widget>[];
+  for (var i = 0; i < children.length; i++) {
+    if (i > 0) {
+      rows.add(Divider(height: 1, thickness: 1));
+    }
+    var child = children[i];
+    // Single-control cards (language, audio device, service, ...) carry their
+    // former heading as the label of that one row.
+    if (i == 0 &&
+        children.length == 1 &&
+        title.isNotEmpty &&
+        child is! _UuSwitchRowOption &&
+        child is! Column &&
+        child is! Container) {
+      child = Row(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 16, right: 8),
+            child: Text(
+              translate(title),
+              style: TextStyle(fontSize: 13, color: UuColors.textPrimary),
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      );
+    }
+    rows.add(child);
+  }
+  return Container(
+    margin: const EdgeInsets.only(bottom: 8),
+    decoration: BoxDecoration(
+      color: UuColors.settingsCard,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: UuColors.border),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    ),
+  );
+}
+
+class _UuRadioOption extends StatelessWidget {
+  const _UuRadioOption({
+    required this.value,
+    required this.groupValue,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final Object value;
+  final Object groupValue;
+  final String label;
+  final ValueChanged<Object>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    UuColors.apply(context);
+    final enabled = onChanged != null;
+    return GestureDetector(
+      onTap: enabled ? () => onChanged!(value) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: disabledTextColor(context, enabled),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 26,
+              height: 26,
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: Radio<Object>(
+                  value: value,
+                  groupValue: groupValue,
+                  onChanged: enabled
+                      ? (v) {
+                          if (v != null) onChanged!(v);
+                        }
+                      : null,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UuChoiceCard extends StatelessWidget {
+  const _UuChoiceCard({
+    required this.title,
+    required this.options,
+    required this.rest,
+  });
+
+  final String title;
+  final List<_UuRadioOption> options;
+  final List<Widget> rest;
+
+  @override
+  Widget build(BuildContext context) {
+    UuColors.apply(context);
+    final enabled = options.any((option) => option.onChanged != null);
+    final selected = options.firstWhere(
+      (option) => option.value == option.groupValue,
+      orElse: () => options.first,
+    );
+    Widget row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              translate(title),
+              style: TextStyle(fontSize: 13, color: UuColors.textPrimary),
+            ),
+          ),
+          Text(
+            selected.label,
+            style: TextStyle(
+              fontSize: 13,
+              color: enabled ? UuColors.textPrimary : UuColors.textTertiary,
+            ),
+          ),
+          if (enabled) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.unfold_more, size: 14, color: UuColors.textSecondary),
+          ],
+        ],
+      ),
+    );
+    if (enabled) {
+      row = UuMenuButton<int>(
+        width: 220,
+        entriesBuilder: (context) => [
+          for (var i = 0; i < options.length; i++)
+            UuMenuItem<int>(
+              value: i,
+              label: options[i].label,
+              selected: options[i].value == options[i].groupValue,
+              checkLeading: true,
+              height: 34,
+            ),
+        ],
+        onSelected: (index) =>
+            options[index].onChanged?.call(options[index].value),
+        child: row,
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: UuColors.settingsCard,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: UuColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row,
+          for (final child in rest) ...[
+            Divider(height: 1, thickness: 1),
+            child,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _UuSwitchRowOption extends StatelessWidget {
+  const _UuSwitchRowOption({
+    required this.label,
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+    this.trailing,
+    this.checkedIcon,
+  });
+
+  final String label;
+  final RxBool value;
+  final bool enabled;
+  final Function(bool) onChanged;
+  final Widget? trailing;
+  final Icon? checkedIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    UuColors.apply(context);
+    return GestureDetector(
+      onTap: enabled ? () => onChanged(!value.value) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Obx(
+          () => Row(
+            children: [
+              if (checkedIcon != null)
+                Offstage(
+                  offstage: !value.value,
+                  child: checkedIcon!.marginOnly(right: 6),
+                ),
+              Expanded(
+                child: Text(
+                  translate(label),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: disabledTextColor(context, enabled),
+                  ),
+                ),
+              ),
+              if (trailing != null) trailing!,
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 44,
+                height: 28,
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: Switch(
+                    value: value.value,
+                    onChanged: enabled ? onChanged : null,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ignore: non_constant_identifier_names
@@ -2767,6 +3078,18 @@ Widget _OptionCheckBox(
     enabled = false;
   }
 
+  if (UuSettingsStyle.active) {
+    return _uuOptionSwitch(
+      context,
+      label,
+      value: ref,
+      enabled: enabled && !isOptFixed,
+      onChanged: onChanged,
+      trailing: trailing,
+      checkedIcon: checkedIcon,
+    );
+  }
+
   return GestureDetector(
     child: Obx(
       () => Row(
@@ -2807,6 +3130,25 @@ Widget _OptionCheckBox(
   );
 }
 
+Widget _uuOptionSwitch(
+  BuildContext context,
+  String label, {
+  required RxBool value,
+  required bool enabled,
+  required Function(bool) onChanged,
+  Widget? trailing,
+  Icon? checkedIcon,
+}) {
+  return _UuSwitchRowOption(
+    label: label,
+    value: value,
+    enabled: enabled,
+    onChanged: onChanged,
+    trailing: trailing,
+    checkedIcon: checkedIcon,
+  );
+}
+
 // ignore: non_constant_identifier_names
 Widget _Radio<T>(BuildContext context,
     {required T value,
@@ -2821,6 +3163,15 @@ Widget _Radio<T>(BuildContext context,
           }
         }
       : null;
+  if (UuSettingsStyle.active) {
+    return _UuRadioOption(
+      value: value as Object,
+      groupValue: groupValue as Object,
+      label: translate(label),
+      onChanged:
+          onChange2 == null ? null : (v) => onChange2(v as T),
+    );
+  }
   return GestureDetector(
     child: Row(
       children: [
@@ -3014,6 +3365,15 @@ Widget _Button(String label, Function() onPressed,
   } else {
     child = Tooltip(message: translate(tip), child: button);
   }
+  if (UuSettingsStyle.active) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [child],
+      ),
+    );
+  }
   return Row(children: [
     child,
   ]).marginOnly(left: _kContentHMargin);
@@ -3021,14 +3381,24 @@ Widget _Button(String label, Function() onPressed,
 
 // ignore: non_constant_identifier_names
 Widget _SubButton(String label, Function() onPressed, [bool enabled = true]) {
+  final button = ElevatedButton(
+    onPressed: enabled ? onPressed : null,
+    child: Text(
+      translate(label),
+    ).marginSymmetric(horizontal: 15),
+  );
+  if (UuSettingsStyle.active) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [button],
+      ),
+    );
+  }
   return Row(
     children: [
-      ElevatedButton(
-        onPressed: enabled ? onPressed : null,
-        child: Text(
-          translate(label),
-        ).marginSymmetric(horizontal: 15),
-      ),
+      button,
     ],
   ).marginOnly(left: _kContentHSubMargin);
 }
@@ -3036,6 +3406,24 @@ Widget _SubButton(String label, Function() onPressed, [bool enabled = true]) {
 // ignore: non_constant_identifier_names
 Widget _SubLabeledWidget(BuildContext context, String label, Widget child,
     {bool enabled = true}) {
+  if (UuSettingsStyle.active) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      child: Row(
+        children: [
+          Text(
+            translate(label),
+            style: TextStyle(
+              fontSize: 13,
+              color: disabledTextColor(context, enabled),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(child: child),
+        ],
+      ),
+    );
+  }
   return Row(
     children: [
       Text(
@@ -3055,6 +3443,43 @@ Widget _lock(
   String label,
   Function() onUnlock,
 ) {
+  if (UuSettingsStyle.active) {
+    return Offstage(
+      offstage: !locked,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: UuColors.settingsCard,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: UuColors.border),
+        ),
+        padding: const EdgeInsets.all(10),
+        child: ElevatedButton(
+          onPressed: () async {
+            final unlockPin = bind.mainGetUnlockPin();
+            if (unlockPin.isEmpty || isUnlockPinDisabled()) {
+              bool checked = await callMainCheckSuperUserPermission();
+              if (checked) {
+                onUnlock();
+              }
+            } else {
+              checkUnlockPinDialog(unlockPin, onUnlock);
+            }
+          },
+          child: SizedBox(
+            height: 25,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.security_sharp, size: 20),
+                Text(translate(label)).marginOnly(left: 5),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
   return Offstage(
       offstage: !locked,
       child: Row(

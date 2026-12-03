@@ -18,6 +18,7 @@ import 'package:get/get.dart';
 
 import '../design/uu_tokens.dart';
 import '../uu_defaults.dart';
+import '../uu_view_style.dart';
 import '../uu_wallpaper.dart';
 import '../widgets/uu_exit_confirm.dart';
 import '../widgets/uu_menu.dart';
@@ -396,11 +397,13 @@ class _UuControlMenuState extends State<UuControlMenu> {
 
   Future<void> _load() async {
     final quality = await bind.sessionGetImageQuality(sessionId: _sessionId);
-    final viewStyle = await bind.sessionGetViewStyle(sessionId: _sessionId);
+    final viewStyle =
+        await bind.sessionGetViewStyle(sessionId: _sessionId) ?? '';
+    final preferred = bind.mainGetLocalOption(key: uuViewStyleOption).trim();
     if (!mounted) return;
     setState(() {
       _quality = quality ?? '';
-      _viewStyle = viewStyle ?? '';
+      _viewStyle = uuResolveViewStyle(preferred, viewStyle);
     });
   }
 
@@ -410,6 +413,7 @@ class _UuControlMenuState extends State<UuControlMenu> {
   }
 
   Future<void> _setViewStyle(String value) async {
+    await bind.mainSetLocalOption(key: uuViewStyleOption, value: value);
     await bind.sessionSetViewStyle(sessionId: _sessionId, value: value);
     await widget.page.ffi.canvasModel.updateViewStyle();
     if (mounted) setState(() => _viewStyle = value);

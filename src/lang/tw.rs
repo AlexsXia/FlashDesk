@@ -1167,5 +1167,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Zoom the screen", ""),
         ("{} is not supported yet. Stay tuned.", ""),
         ("Phones and tablets can't be controlled remotely", "手機/平板暫不支援被遠端控制"),
+        ("When closing the window", "關閉視窗時"),
+        ("Hide to menu bar", "隱藏到選單列"),
+        ("Hide to tray", "隱藏到系統匣"),
+        ("Exit the app", "結束主程式"),
+        ("Show main window", "顯示主介面"),
     ].iter().cloned().collect();
 }

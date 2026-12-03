@@ -468,6 +468,14 @@ jobs:
           # Opt-in, and its macOS tests run nowhere else.
           cargo test --locked --release -p clipboard --features unix-file-copy-paste
 
+      - name: Ad-hoc sign the unsigned app
+        if: env.UPLOAD_ARTIFACT == 'true' && env.MACOS_P12_BASE64 == ''
+        run: |
+          # build.py copies Contents/MacOS/service in after Xcode signs the bundle,
+          # which breaks the seal; Gatekeeper reports that as "damaged".
+          codesign --force --deep --sign - ./flutter/build/macos/Build/Products/Release/FlashDesk.app
+          codesign --verify --deep --strict --verbose=2 ./flutter/build/macos/Build/Products/Release/FlashDesk.app
+
       - name: create unsigned dmg
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |

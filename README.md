@@ -33,7 +33,6 @@ Linux 下可通过 `--package` 指定安装包类型，具体参数以 `python3 
 - `libs/`：屏幕采集、输入、剪贴板等基础库
 - `flutter/`：Flutter 界面
 - `res/`：图标与打包资源
-- `account-server/`：账号服务
 
 ## 开源协议与致谢
 

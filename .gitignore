@@ -62,5 +62,3 @@ flutter/web/
 .worktrees/
 # Local build/package outputs
 /dist/
-/account-server/target/
-/account-server/data/

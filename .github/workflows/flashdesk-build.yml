@@ -264,6 +264,8 @@ jobs:
     name: ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
     needs: [generate-bridge]
+    env:
+      FLASHDESK_UPDATE_KEY: ${{ secrets.FLASHDESK_UPDATE_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -531,6 +533,33 @@ jobs:
               mv "flashdesk-${VERSION}.dmg" "flashdesk-${VERSION}-${ARCH}.dmg"
           fi
           test -f "flashdesk-${VERSION}-${ARCH}.dmg"
+
+      - name: Package in-app update
+        if: env.UPLOAD_ARTIFACT == 'true' && env.FLASHDESK_UPDATE_KEY != ''
+        shell: bash
+        run: |
+          key="$RUNNER_TEMP/flashdesk-update-key.pem"
+          printf '%s\n' "$FLASHDESK_UPDATE_KEY" > "$key"
+          chmod 600 "$key"
+          brew install openssl@3
+          PATH="$(brew --prefix openssl@3)/bin:$PATH" ./scripts/publish_update.py \
+            --app ./flutter/build/macos/Build/Products/Release/FlashDesk.app \
+            --version "$VERSION" \
+            --notes "FlashDesk $VERSION" \
+            --key "$key" \
+            --out dist \
+            --force
+          rm -f "$key"
+
+      - name: Upload in-app update files
+        if: env.UPLOAD_ARTIFACT == 'true' && env.FLASHDESK_UPDATE_KEY != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: flashdesk-macos-update
+          path: |
+            dist/flashdesk-*.zip
+            dist/update-*.json
+          if-no-files-found: error
 
       - name: Upload signed macOS DMG
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.MACOS_P12_BASE64 != ''
@@ -942,7 +971,8 @@ jobs:
           cd release-assets
           mapfile -t files < <(find . -type f \
             \( -name '*.dmg' -o -name '*.msi' -o -name '*.apk' -o -name '*.ipa' \
-               -o -name 'flashdesk-*-x86_64.exe' \) \
+               -o -name 'flashdesk-*-x86_64.exe' -o -name '*.zip' \
+               -o -name 'update-*.json' \) \
             -printf '%P\n' | sort)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::error::No release packages found."
@@ -972,6 +1002,7 @@ jobs:
 
           - Windows: flashdesk-${VERSION}-x86_64.exe (portable exe) and .msi installer
           - macOS: flashdesk-${VERSION}-<arch>.dmg (ad-hoc signed, not notarized)
+          - macOS in-app update: flashdesk-${VERSION}-darwin-arm64.zip and update-darwin-arm64.json
           - Android: flashdesk-${VERSION}-<arch>.apk
           - iOS: FlashDesk.ipa (unsigned, for sideloading)
 

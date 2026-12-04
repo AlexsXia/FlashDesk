@@ -51,27 +51,30 @@ The signing key lives outside the repository at
 `~/Library/Application Support/RustDesk/signing/flashdesk-update-ed25519.pem`.
 Its public half is the `UPDATE_PUBLIC_KEY` constant in
 `src/flashdesk_update.rs`. Changing either key breaks updates for installed
-builds; there is no key rotation path yet.
+builds; there is no key rotation path yet. CI reads the private key from the
+`FLASHDESK_UPDATE_KEY` repository secret, which holds the same PEM file.
 
 Bump `RELEASE_VERSION` in `src/flashdesk_update.rs` together with `VERSION` in
-`.github/workflows/flashdesk-build.yml` before building a release, then package
-it:
+`.github/workflows/flashdesk-build.yml`, then push. CI builds the macOS app,
+packages `flashdesk-<version>-darwin-arm64.zip`, signs
+`update-darwin-arm64.json`, and attaches both to the `v<version>` GitHub
+release together with the installers and `SHA256SUMS`. The default source is
+`https://github.com/AlexsXia/FlashDesk/releases/latest/download/update-{target}.json`,
+so the newest non-prerelease release must carry the manifest.
+
+To package a build by hand (local testing, or when the secret is unavailable):
 
 ```bash
 ./scripts/publish_update.py \
     --app flutter/build/macos/Build/Products/Release/FlashDesk.app \
-    --version 1.0.1 --notes "What changed" --out dist
+    --version 1.0.1 --notes "What changed" --out dist --force
 ```
 
 This writes `flashdesk-1.0.1-darwin-<arch>.zip` and `update-darwin-<arch>.json`
 and signs the zip. It needs an `openssl` on `PATH` that supports Ed25519
 `-rawin` (Homebrew's OpenSSL does; macOS's `/usr/bin/openssl` LibreSSL does
-not).
-
-**GitHub release.** Create a release tagged `v1.0.1` and attach both files. The
-default source is
-`https://github.com/AlexsXia/FlashDesk/releases/latest/download/update-{target}.json`,
-so the newest non-prerelease release must carry the manifest.
+not). `--force` is needed when publishing the version already recorded in
+`RELEASE_VERSION`.
 
 **Self-hosted.** Serve the same two files from any HTTPS server, for example
 `https://flashdesk.xiashisong.cn/updates/`, and set the local option

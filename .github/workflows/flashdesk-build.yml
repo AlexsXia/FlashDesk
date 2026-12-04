@@ -880,6 +880,13 @@ jobs:
             ;;
           esac
 
+      # Maven Central returns HTTP 429 to shared CI egress IPs; resolve through a mirror.
+      # The init script also covers included builds such as flutter_tools/gradle.
+      - name: Use a Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp .github/gradle/maven-central-mirror.init.gradle "$HOME/.gradle/init.d/"
+
       - name: Build FlashDesk
         shell: bash
         env:

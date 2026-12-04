@@ -1,0 +1,37 @@
+// Maven Central rate-limits shared CI egress IPs (HTTP 429). Resolve through a
+// mirror instead. Init scripts apply to every build in the invocation, including
+// nested included builds such as Flutter's flutter_tools/gradle, which declares
+// its own google() + mavenCentral() repositories in its settings.
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def centralPrefixes = ['https://repo.maven.apache.org/maven2', 'https://repo1.maven.org/maven2']
+
+def isCentral = { repo ->
+    repo instanceof MavenArtifactRepository &&
+        centralPrefixes.any { repo.url.toString().startsWith(it) }
+}
+
+def addMirror = { repos ->
+    if (!repos.any { it instanceof MavenArtifactRepository && it.url.toString() == mirrorUrl }) {
+        repos.maven {
+            name = 'mavenCentralMirror'
+            url = mirrorUrl
+        }
+    }
+}
+
+beforeSettings { settings ->
+    // Settings plugin blocks resolve before settingsEvaluated runs.
+    addMirror(settings.pluginManagement.repositories)
+}
+
+settingsEvaluated { settings ->
+    def replaceCentral = { repos ->
+        def central = repos.findAll(isCentral)
+        central.each { repos.remove(it) }
+        if (!central.isEmpty()) {
+            addMirror(repos)
+        }
+    }
+    replaceCentral(settings.pluginManagement.repositories)
+    replaceCentral(settings.dependencyResolutionManagement.repositories)
+}

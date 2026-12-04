@@ -20,9 +20,8 @@ import '../../models/input_model.dart';
 import '../../models/platform_model.dart';
 import '../../models/shortcut_model.dart';
 import '../../common/shared_state.dart';
-import '../../custom_ui/desktop/uu_fullscreen_bar.dart';
 import '../../custom_ui/uu_defaults.dart';
-import '../../custom_ui/widgets/uu_quality_pill.dart';
+import '../../custom_ui/widgets/uu_session_capsule.dart';
 import '../../utils/image.dart';
 import '../widgets/remote_toolbar.dart';
 import '../widgets/kb_layout_type_chooser.dart';
@@ -801,35 +800,36 @@ class _RemotePageState extends State<RemotePage>
               // Use Overlay to enable rebuild every time on menu button click.
               // Hide toolbar when relative mouse mode is active to prevent
               // cursor from escaping to toolbar area.
-              ValueListenableBuilder<bool>(
-                valueListenable: uuRemoteToolbarVisible,
-                builder: (context, uuToolbarVisible, _) => Obx(() =>
-                    _ffi.inputModel.relativeMouseMode.value ||
-                            (_uuCustomUi && !uuToolbarVisible)
-                        ? const Offstage()
-                        : _ffi.ffiModel.pi.isSet.isTrue
-                            ? Overlay(initialEntries: [
-                                OverlayEntry(builder: remoteToolbar)
-                              ])
-                            : remoteToolbar(context)),
-              ),
+              if (!_uuCustomUi)
+                Obx(() => _ffi.inputModel.relativeMouseMode.value
+                    ? const Offstage()
+                    : _ffi.ffiModel.pi.isSet.isTrue
+                        ? Overlay(initialEntries: [
+                            OverlayEntry(builder: remoteToolbar)
+                          ])
+                        : remoteToolbar(context)),
               _ffi.ffiModel.pi.isSet.isFalse ? emptyOverlay() : Offstage(),
             ],
           ),
-          if (_uuCustomUi)
-            Positioned(
-              left: 12,
-              bottom: 12,
-              child: UuSessionStatusPill(ffi: _ffi),
-            ),
           if (_uuCustomUi && kWindowId != null)
-            Obx(() => stateGlobal.fullscreen.isTrue
-                ? UuFullscreenTopBar(
-                    page: widget,
-                    onExit: () =>
-                        WindowController.fromWindowId(kWindowId!).close(),
-                  )
-                : const Offstage()),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Obx(
+                () => Padding(
+                  padding: EdgeInsets.only(
+                      top: stateGlobal.fullscreen.isTrue ? 10 : 52),
+                  child: Center(
+                    child: UuSessionCapsule(
+                      page: widget,
+                      onExit: () =>
+                          WindowController.fromWindowId(kWindowId!).close(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       );
     }
@@ -1451,7 +1451,7 @@ class _ImagePaintState extends State<ImagePaint> {
         thickness: kScrollbarThickness,
         thumbColor: Colors.grey,
         controller: horizontal,
-        thumbVisibility: false,
+        thumbVisibility: true,
         trackVisibility: false,
         notificationPredicate: layoutSize.height < size.height
             ? (notification) => notification.depth == 1
@@ -1464,7 +1464,7 @@ class _ImagePaintState extends State<ImagePaint> {
         thickness: kScrollbarThickness,
         thumbColor: Colors.grey,
         controller: vertical,
-        thumbVisibility: false,
+        thumbVisibility: true,
         trackVisibility: false,
         child: widget,
       );

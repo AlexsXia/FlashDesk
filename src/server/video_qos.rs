@@ -48,9 +48,9 @@ delay:
 */
 
 // Constants
-pub const FPS: u32 = 30;
+pub const FPS: u32 = 60;
 pub const MIN_FPS: u32 = 1;
-pub const MAX_FPS: u32 = 120;
+pub const MAX_FPS: u32 = 144;
 pub const INIT_FPS: u32 = 15;
 const MIN_AUTO_FPS: u32 = 5;
 
@@ -919,18 +919,18 @@ mod tests {
     fn response_timeout_recovers_in_two_good_replies() {
         let mut qos = stable_qos();
         qos.user_delay_response_elapsed(1, 3000);
-        assert_eq!(qos.fps(), 7);
+        assert_eq!(qos.fps(), 15);
         qos.user_network_delay(1, 3200);
         assert_eq!(
             qos.fps(),
-            7,
+            15,
             "the late reply belongs to the stall that was braked"
         );
         qos.user_delay_response_elapsed(1, 0);
         qos.user_network_delay(1, 10);
         assert_eq!(
             qos.fps(),
-            8,
+            16,
             "one good reply must not restore the full frame rate"
         );
         qos.user_network_delay(1, 10);
@@ -949,7 +949,7 @@ mod tests {
         for _ in 0..2 {
             qos.user_network_delay(1, 1200);
         }
-        assert_eq!(qos.fps(), 8);
+        assert_eq!(qos.fps(), 15);
         qos.user_network_delay(1, 10);
         qos.user_network_delay(1, 10);
         assert_eq!(qos.fps(), FPS);

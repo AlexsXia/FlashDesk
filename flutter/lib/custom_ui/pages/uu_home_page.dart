@@ -24,6 +24,7 @@ import '../uu_auth.dart';
 import '../uu_login_dialog.dart';
 import '../uu_peer.dart';
 import '../uu_settings_dialog.dart';
+import '../uu_update_dialog.dart';
 import '../uu_wallpaper.dart';
 import '../widgets/uu_account.dart';
 import '../widgets/uu_buttons.dart';
@@ -73,6 +74,7 @@ class _UuHomePageState extends State<UuHomePage> {
     unawaited(uuSyncDeviceSecret());
     _searchController.addListener(_onSearchChanged);
     _initOnlineTracking();
+    startUuUpdateWatcher();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
@@ -2486,7 +2488,7 @@ class _UuHomePageState extends State<UuHomePage> {
                     unawaited(_logout());
                     break;
                   case 'check-update':
-                    checkUpdate();
+                    unawaited(showUuUpdateDialog(context));
                     break;
                   case 'local':
                     _showLocalInfo();

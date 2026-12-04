@@ -1829,6 +1829,30 @@ pub fn main_get_software_update_url() {
     crate::common::check_software_update();
 }
 
+pub fn main_flashdesk_update_state() -> SyncReturn<String> {
+    SyncReturn(crate::flashdesk_update::state_json())
+}
+
+pub fn main_flashdesk_update_check() {
+    crate::flashdesk_update::check();
+}
+
+pub fn main_flashdesk_update_download() {
+    crate::flashdesk_update::download();
+}
+
+pub fn main_flashdesk_update_install() {
+    crate::flashdesk_update::install();
+}
+
+pub fn main_flashdesk_update_cancel() {
+    crate::flashdesk_update::cancel();
+}
+
+pub fn main_flashdesk_update_manifest_url() -> SyncReturn<String> {
+    SyncReturn(crate::flashdesk_update::manifest_url().unwrap_or_default())
+}
+
 pub fn main_get_home_dir() -> String {
     fs::get_home_as_string()
 }

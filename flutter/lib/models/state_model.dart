@@ -37,10 +37,17 @@ class StateGlobal {
   // Use for desktop -> remote toolbar -> resolution
   final Map<String, Map<int, String?>> _lastResolutionGroupValues = {};
 
+  static bool? _customUiCached;
+  static bool get _isCustomUi =>
+      _customUiCached ??= bind.mainGetLocalOption(key: 'custom-ui') != 'N';
+
   int get windowId => _windowId;
   RxBool get fullscreen => _fullscreen;
   bool get isMinimized => _isMinimized;
-  double get tabBarHeight => fullscreen.isTrue ? 0 : kDesktopRemoteTabBarHeight;
+  // The custom UI tab bar floats over the page view instead of occupying space,
+  // so it must not shift the remote canvas.
+  double get tabBarHeight =>
+      fullscreen.isTrue || _isCustomUi ? 0 : kDesktopRemoteTabBarHeight;
   RxBool get showTabBar => _showTabBar;
   RxDouble get resizeEdgeSize => _resizeEdgeSize;
   RxDouble get windowBorderWidth => _windowBorderWidth;

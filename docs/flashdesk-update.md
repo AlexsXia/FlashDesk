@@ -1,0 +1,121 @@
+# FlashDesk in-app updates
+
+`src/flashdesk_update.rs` implements the update flow for the FlashDesk custom
+client. It is independent of the RustDesk updater in `src/updater.rs`, which is
+inert in a custom client because it only trusts RustDesk's own package id and
+signing key.
+
+## Flow
+
+1. The app fetches a per-target manifest, `update-<target>.json`, from the
+   configured update source.
+2. If the manifest version is newer than `RELEASE_VERSION`, the UI offers
+   **Download new version**.
+3. The archive is streamed to the temp directory while its SHA-256 digest is
+   computed. The download must match the manifest's `size`, and the manifest's
+   Ed25519 signature must verify over the digest with the public key compiled
+   into the app.
+4. On macOS, **Install and restart** unpacks the zip with `ditto`, verifies the
+   extracted bundle with `codesign --verify --deep --strict`, checks its
+   `CFBundleIdentifier` matches the running app, then stages a detached shell
+   script and reports `installed`.
+5. The UI quits the app. The script waits for the process to exit, moves the
+   old bundle aside, moves the new one into place, removes the work directory,
+   and reopens the app.
+
+Other platforms can check and download; installing in-app is macOS-only for
+now. `install_capable` and the `install_impl` stub are the extension points.
+
+## Manifest
+
+```json
+{
+  "version": "1.0.1",
+  "notes": "What changed",
+  "date": "2026-12-04T00:00:00Z",
+  "url": "https://github.com/AlexsXia/FlashDesk/releases/download/v1.0.1/flashdesk-1.0.1-darwin-arm64.zip",
+  "size": 12345678,
+  "signature": "<base64 Ed25519 signature of SHA-256(zip)>"
+}
+```
+
+Targets: `darwin-arm64`, `darwin-amd64`, and placeholders for
+`windows-amd64` / `windows-arm64` / `linux-amd64` / `linux-arm64`.
+
+Limits: manifest <= 1 MiB, archive <= 1 GiB. URLs must be HTTPS; plain HTTP is
+accepted only for loopback hosts so a local test server works.
+
+## Publishing
+
+The signing key lives outside the repository at
+`~/Library/Application Support/RustDesk/signing/flashdesk-update-ed25519.pem`.
+Its public half is the `UPDATE_PUBLIC_KEY` constant in
+`src/flashdesk_update.rs`. Changing either key breaks updates for installed
+builds; there is no key rotation path yet.
+
+Bump `RELEASE_VERSION` in `src/flashdesk_update.rs` together with `VERSION` in
+`.github/workflows/flashdesk-build.yml` before building a release, then package
+it:
+
+```bash
+./scripts/publish_update.py \
+    --app flutter/build/macos/Build/Products/Release/FlashDesk.app \
+    --version 1.0.1 --notes "What changed" --out dist
+```
+
+This writes `flashdesk-1.0.1-darwin-<arch>.zip` and `update-darwin-<arch>.json`
+and signs the zip. It needs an `openssl` on `PATH` that supports Ed25519
+`-rawin` (Homebrew's OpenSSL does; macOS's `/usr/bin/openssl` LibreSSL does
+not).
+
+**GitHub release.** Create a release tagged `v1.0.1` and attach both files. The
+default source is
+`https://github.com/AlexsXia/FlashDesk/releases/latest/download/update-{target}.json`,
+so the newest non-prerelease release must carry the manifest.
+
+**Self-hosted.** Serve the same two files from any HTTPS server, for example
+`https://flashdesk.xiashisong.cn/updates/`, and set the local option
+`update-manifest-url` to the manifest URL. `{target}` in the configured URL is
+replaced with this build's target, so one setting can serve every platform:
+
+```
+https://flashdesk.xiashisong.cn/updates/update-{target}.json
+```
+
+The option can be set in the app's Settings > Network > Update source, or with
+`bind.mainSetLocalOption('update-manifest-url', url)`. Leave it empty to use the
+GitHub default. The value is read at check time, so changing it takes effect on
+the next check.
+
+## Testing locally
+
+1. Build and install the app as usual (`./build.py --flutter ...`, then
+   `install-macos-build.sh`). The installed copy must be a release build inside
+   a writable `.app` bundle; debug builds and `cargo run` binaries refuse to
+   install.
+2. Publish a version higher than the one the app reports. For a quick loop you
+   can package the installed bundle itself: `publish_update.py --force` then
+   skips the source-version check, and the swap is still exercised even though
+   the bundle's contents do not change.
+3. Serve the published files:
+
+   ```bash
+   cd dist && python3 -m http.server 8000
+   ```
+
+4. Set the app's update source to
+   `http://127.0.0.1:8000/update-{target}.json` (loopback HTTP is allowed),
+   then run **Check for updates** from the home page menu.
+5. Check -> download -> install -> quit -> bundle swap -> relaunch. The app
+   reopens the new version; a wrong signature, size, bundle id, or unsigned
+   bundle aborts the install with an error in the dialog.
+
+## Known limits
+
+- Automatic install is macOS-only.
+- A copy run from a read-only location (e.g. a mounted DMG) reports
+  `not_writable` instead of installing.
+- The About/version display still shows the protocol version (`1.5.3`);
+  `RELEASE_VERSION` is what the updater compares.
+- Replacing an ad-hoc signed bundle changes its code signature, so macOS may
+  ask for Screen Recording / Accessibility permissions again after an update.

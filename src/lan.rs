@@ -161,6 +161,55 @@ fn get_ipaddr_by_peer<A: ToSocketAddrs>(peer: A) -> Option<IpAddr> {
     };
 }
 
+// A TUN VPN's fake-IP address (RFC 2544 benchmarking range, used by Clash/mihomo and
+// sing-box) lives on the tunnel interface and is never reachable from another LAN machine.
+pub(crate) fn is_fake_tun_ip(ip: IpAddr) -> bool {
+    matches!(ip, IpAddr::V4(v4) if v4.octets()[0] == 198 && matches!(v4.octets()[1], 18 | 19))
+}
+
+#[cfg(not(target_os = "ios"))]
+fn pick_lan_ipaddr(interfaces: &[(String, Vec<Ipv4Addr>)]) -> Option<Ipv4Addr> {
+    let is_tunnel = |name: &str| {
+        ["utun", "tun", "tap", "wg"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+    };
+    interfaces
+        .iter()
+        .filter(|(name, _)| !is_tunnel(name))
+        .flat_map(|(_, addrs)| addrs)
+        .copied()
+        .find(|ip| ip.is_private() && !ip.is_loopback() && !ip.is_link_local())
+}
+
+/// The address to advertise instead of `rendezvous_addr` on the intranet path.
+///
+/// That path takes the local address of the connection to the rendezvous server as this
+/// machine's LAN address. Behind a TUN VPN the connection leaves through the tunnel, so the
+/// address is the tunnel's fake IP, which no peer on the LAN can reach; only then is a
+/// physical interface's private address returned, and normal networks keep their address.
+#[cfg(not(target_os = "ios"))]
+pub(crate) fn get_lan_ipaddr(rendezvous_addr: IpAddr) -> Option<IpAddr> {
+    if !is_fake_tun_ip(rendezvous_addr) {
+        return None;
+    }
+    let interfaces = default_net::get_interfaces()
+        .into_iter()
+        .map(|interface| {
+            (
+                interface.name,
+                interface.ipv4.into_iter().map(|ipv4| ipv4.addr).collect(),
+            )
+        })
+        .collect::<Vec<_>>();
+    pick_lan_ipaddr(&interfaces).map(IpAddr::V4)
+}
+
+#[cfg(target_os = "ios")]
+pub(crate) fn get_lan_ipaddr(_rendezvous_addr: IpAddr) -> Option<IpAddr> {
+    None
+}
+
 fn create_broadcast_sockets() -> Vec<UdpSocket> {
     let mut ipv4s = Vec::new();
     // TODO: maybe we should use a better way to get ipv4 addresses.
@@ -349,4 +398,34 @@ async fn handle_received_peers(mut rx: UnboundedReceiver<config::DiscoveryPeer>)
     #[cfg(feature = "flutter")]
     crate::flutter_ffi::main_load_lan_peers();
     Ok(())
+}
+
+#[cfg(all(test, not(target_os = "ios")))]
+mod tests {
+    use super::*;
+
+    fn iface(name: &str, ip: [u8; 4]) -> (String, Vec<Ipv4Addr>) {
+        (name.to_owned(), vec![Ipv4Addr::from(ip)])
+    }
+
+    #[test]
+    fn picks_physical_private_address_over_tunnel() {
+        let interfaces = vec![
+            iface("utun4", [198, 18, 0, 1]),
+            iface("lo0", [127, 0, 0, 1]),
+            iface("en0", [192, 168, 3, 28]),
+        ];
+        assert_eq!(
+            pick_lan_ipaddr(&interfaces),
+            Some(Ipv4Addr::new(192, 168, 3, 28))
+        );
+    }
+
+    #[test]
+    fn fake_tun_ip_is_recognized_and_yields_no_lan_address_alone() {
+        let tunnel_only = vec![iface("utun4", [198, 18, 0, 1])];
+        assert_eq!(pick_lan_ipaddr(&tunnel_only), None);
+        assert!(is_fake_tun_ip(IpAddr::V4(Ipv4Addr::new(198, 18, 0, 1))));
+        assert!(!is_fake_tun_ip(IpAddr::V4(Ipv4Addr::new(192, 168, 3, 28))));
+    }
 }

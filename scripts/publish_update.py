@@ -116,21 +116,22 @@ def verify_signature(digest_bytes, signature, key):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--app", required=True, help="built FlashDesk.app")
+    parser.add_argument("--app", help="built FlashDesk.app (macOS)")
+    parser.add_argument("--archive", help="prebuilt archive to publish, such as a Windows installer; requires --target and --url")
     parser.add_argument("--version", required=True, help="release version, e.g. 1.0.1")
     parser.add_argument("--notes", default="", help="release notes shown in the app")
     parser.add_argument("--target", help="manifest target, default from lipo (darwin-arm64 / darwin-amd64)")
     parser.add_argument("--key", default=DEFAULT_KEY, help="Ed25519 private key (PEM)")
     parser.add_argument("--base-url", help="base URL the files will be served from; defaults to the GitHub release")
+    parser.add_argument("--url", help="archive URL for the manifest; required with --archive")
     parser.add_argument("--out", default="dist", help="output directory")
     parser.add_argument("--force", action="store_true", help="publish even if the version does not exceed the app's")
     args = parser.parse_args()
 
     version = args.version.lstrip("v")
     key = os.path.expanduser(args.key)
-    app = os.path.abspath(args.app)
-    if not os.path.isdir(os.path.join(app, "Contents", "MacOS")):
-        raise SystemExit(f"not an app bundle: {app}")
+    if bool(args.app) == bool(args.archive):
+        raise SystemExit("pass exactly one of --app or --archive")
     if not os.path.exists(key):
         raise SystemExit(f"signing key not found: {key}")
 
@@ -144,27 +145,41 @@ def main():
                 f"{os.path.normpath(RUST_SOURCE)}; bump it with the app first (or pass --force)"
             )
 
-    target = target_for(app_arch(app), args.target)
-    os.makedirs(args.out, exist_ok=True)
-    zip_name = f"flashdesk-{version}-{target}.zip"
-    zip_path = os.path.join(args.out, zip_name)
-
-    # ditto keeps the bundle's signature and extended attributes intact.
-    run("/usr/bin/ditto", "-c", "-k", "--keepParent", app, zip_path)
-
-    signature, digest = signature_for(zip_path, key)
-
-    if args.base_url:
-        url = args.base_url.rstrip("/") + "/" + zip_name
+    if args.archive:
+        if not args.target or not args.url:
+            raise SystemExit("--archive requires --target and --url")
+        package_path = os.path.abspath(args.archive)
+        if not os.path.isfile(package_path):
+            raise SystemExit(f"not an archive: {package_path}")
+        target = args.target
+        os.makedirs(args.out, exist_ok=True)
     else:
-        url = f"https://github.com/{REPO}/releases/download/v{version}/{zip_name}"
+        app = os.path.abspath(args.app)
+        if not os.path.isdir(os.path.join(app, "Contents", "MacOS")):
+            raise SystemExit(f"not an app bundle: {app}")
+        target = target_for(app_arch(app), args.target)
+        os.makedirs(args.out, exist_ok=True)
+        zip_name = f"flashdesk-{version}-{target}.zip"
+        package_path = os.path.join(args.out, zip_name)
+
+        # ditto keeps the bundle's signature and extended attributes intact.
+        run("/usr/bin/ditto", "-c", "-k", "--keepParent", app, package_path)
+
+    signature, digest = signature_for(package_path, key)
+
+    if args.archive:
+        url = args.url
+    elif args.base_url:
+        url = args.base_url.rstrip("/") + "/" + os.path.basename(package_path)
+    else:
+        url = f"https://github.com/{REPO}/releases/download/v{version}/{os.path.basename(package_path)}"
 
     manifest = {
         "version": version,
         "notes": args.notes,
         "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "url": url,
-        "size": os.path.getsize(zip_path),
+        "size": os.path.getsize(package_path),
         "signature": signature,
     }
     manifest_name = f"update-{target}.json"
@@ -173,7 +188,7 @@ def main():
         json.dump(manifest, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
 
-    print(f"archive   {zip_path}  ({manifest['size']} bytes)")
+    print(f"archive   {package_path}  ({manifest['size']} bytes)")
     print(f"sha256    {digest}")
     print(f"manifest  {manifest_path}")
     print(f"url       {url}")

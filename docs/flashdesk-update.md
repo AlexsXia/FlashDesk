@@ -58,7 +58,10 @@ Bump `RELEASE_VERSION` in `src/flashdesk_update.rs` together with `VERSION` in
 `.github/workflows/flashdesk-build.yml`, then push. CI builds the macOS app,
 packages `flashdesk-<version>-darwin-arm64.zip`, signs
 `update-darwin-arm64.json`, and attaches both to the `v<version>` GitHub
-release together with the installers and `SHA256SUMS`. The default source is
+release together with the installers and `SHA256SUMS`. The release job also
+signs `update-windows-amd64.json` over `flashdesk-<version>-x86_64.exe`; on
+Windows the update dialog only offers the download link, since in-app
+installation is macOS-only. The default source is
 `https://github.com/AlexsXia/FlashDesk/releases/latest/download/update-{target}.json`,
 so the newest non-prerelease release must carry the manifest.
 
@@ -71,7 +74,9 @@ To package a build by hand (local testing, or when the secret is unavailable):
 ```
 
 This writes `flashdesk-1.0.1-darwin-<arch>.zip` and `update-darwin-<arch>.json`
-and signs the zip. It needs an `openssl` on `PATH` that supports Ed25519
+and signs the zip. For an archive that is not a macOS app (for example the
+Windows exe), pass `--archive <file> --target windows-amd64 --url <release URL>`
+instead of `--app`. It needs an `openssl` on `PATH` that supports Ed25519
 `-rawin` (Homebrew's OpenSSL does; macOS's `/usr/bin/openssl` LibreSSL does
 not). `--force` is needed when publishing the version already recorded in
 `RELEASE_VERSION`.

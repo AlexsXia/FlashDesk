@@ -1633,6 +1633,13 @@ jobs:
           name: librustdesk.so.${{ matrix.job.target }}
           path: ./target/${{ matrix.job.target }}/release/liblibrustdesk.so
 
+      # Maven Central returns HTTP 429 to shared CI egress IPs; resolve through a mirror.
+      # The init script also covers included builds such as flutter_tools/gradle.
+      - name: Use a Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp .github/gradle/maven-central-mirror.init.gradle "$HOME/.gradle/init.d/"
+
       - name: Build rustdesk
         shell: bash
         env:
@@ -1842,6 +1849,13 @@ jobs:
         with:
           name: librustdesk.so.i686-linux-android
           path: ./flutter/android/app/src/main/jniLibs/x86
+
+      # Maven Central returns HTTP 429 to shared CI egress IPs; resolve through a mirror.
+      # The init script also covers included builds such as flutter_tools/gradle.
+      - name: Use a Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp .github/gradle/maven-central-mirror.init.gradle "$HOME/.gradle/init.d/"
 
       - name: Build rustdesk
         shell: bash

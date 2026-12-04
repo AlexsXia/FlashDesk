@@ -1,0 +1,27 @@
+[package]
+name = "flashdesk-window-injection"
+version = "1.0.2"
+edition = "2021"
+publish = false
+description = "Privacy mode overlay DLL for FlashDesk on Windows"
+
+[lib]
+name = "window_injection"
+crate-type = ["cdylib"]
+
+# Standalone workspace: the root workspace does not build this Windows-only DLL.
+[workspace]
+
+[dependencies]
+winapi = { version = "=0.3.9", features = [
+    "dwmapi",
+    "handleapi",
+    "libloaderapi",
+    "processthreadsapi",
+    "wingdi",
+    "winnt",
+    "winuser",
+] }
+
+[profile.release]
+panic = "abort"

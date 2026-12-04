@@ -1,5 +1,6 @@
 /build
 /target
+libs/window-injection/target
 .vscode
 .idea
 .DS_Store

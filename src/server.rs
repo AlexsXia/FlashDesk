@@ -366,6 +366,54 @@ pub(crate) async fn accept_connection(
     }
 }
 
+// `accept_connection` with the listener bound to an address other than the reply socket's
+// own: the intranet path advertises a LAN address the route to the rendezvous server cannot
+// provide under a TUN VPN.
+pub(crate) async fn accept_connection_on(
+    server: ServerPtr,
+    socket: Stream,
+    local_addr: SocketAddr,
+    peer_addr: SocketAddr,
+    secure: bool,
+    meta: ConnectionMeta,
+    slot: crate::rendezvous_mediator::PunchSlot,
+) {
+    if let Err(err) = accept_connection_on_(server, socket, local_addr, secure, meta, slot).await {
+        log::warn!("Failed to accept connection from {}: {}", peer_addr, err);
+    }
+}
+
+async fn accept_connection_on_(
+    server: ServerPtr,
+    socket: Stream,
+    local_addr: SocketAddr,
+    secure: bool,
+    meta: ConnectionMeta,
+    slot: crate::rendezvous_mediator::PunchSlot,
+) -> ResultType<()> {
+    drop(socket);
+    // even we drop socket, below still may fail if not use reuse_addr,
+    // there is TIME_WAIT before socket really released, so sometimes we
+    // see "Only one usage of each socket address is normally permitted" on windows sometimes,
+    let listener = new_listener(local_addr, true).await?;
+    log::info!("Server listening on: {}", &listener.local_addr()?);
+    if let Ok((stream, addr)) = timeout(CONNECT_TIMEOUT, listener.accept()).await? {
+        // The peer is in: the place goes back before the session runs, as every punch's does.
+        drop(slot);
+        stream.set_nodelay(true).ok();
+        let stream_addr = stream.local_addr()?;
+        create_tcp_connection(
+            server,
+            Stream::from(stream, stream_addr),
+            addr,
+            secure,
+            meta,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 pub async fn create_relay_connection(
     server: ServerPtr,
     relay_server: String,

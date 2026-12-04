@@ -874,7 +874,13 @@ impl RendezvousMediator {
             bail!("no place among the punches in flight");
         };
         let mut socket = connect_tcp(&*self.host, CONNECT_TIMEOUT).await?;
-        let local_addr = socket.local_addr();
+        let mut local_addr = socket.local_addr();
+        // Under a TUN VPN this connection leaves through the tunnel, so its local address is
+        // the tunnel's and no peer on the LAN can reach it; advertise the physical address.
+        let lan_addr = crate::lan::get_lan_ipaddr(local_addr.ip());
+        if let Some(ip) = lan_addr {
+            local_addr.set_ip(ip);
+        }
         // we saw invalid local_addr while using proxy, local_addr.ip() == "::1"
         let local_addr: SocketAddr =
             format!("{}:{}", local_addr.ip(), local_addr.port()).parse()?;
@@ -890,7 +896,20 @@ impl RendezvousMediator {
         });
         let bytes = msg_out.write_to_bytes()?;
         socket.send_raw(bytes).await?;
-        crate::accept_connection(server.clone(), socket, peer_addr, true, meta, slot).await;
+        if lan_addr.is_some() {
+            crate::accept_connection_on(
+                server.clone(),
+                socket,
+                local_addr,
+                peer_addr,
+                true,
+                meta,
+                slot,
+            )
+            .await;
+        } else {
+            crate::accept_connection(server.clone(), socket, peer_addr, true, meta, slot).await;
+        }
         Ok(())
     }
 

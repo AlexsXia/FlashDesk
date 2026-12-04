@@ -1466,7 +1466,17 @@ impl Client {
         // always direct; WebRTC is direct only when ICE nominated a non-TURN pair.
         let mut direct_futures = Vec::new();
         if allow_tcp_punch {
-            let fut = connect_tcp_local(peer, Some(local_addr), connect_timeout);
+            // Under a TUN VPN the rendezvous socket's source address is the tunnel's, and a
+            // socket bound to it cannot reach an intranet peer; bind nothing on that path.
+            // Other networks keep the bound source, whose port the punch mapping is built on.
+            let tun_local = is_local && crate::lan::is_fake_tun_ip(local_addr.ip());
+            let fut = async move {
+                if tun_local {
+                    connect_tcp(peer, connect_timeout).await
+                } else {
+                    connect_tcp_local(peer, Some(local_addr), connect_timeout).await
+                }
+            };
             direct_futures.push(
                 async move {
                     let conn = fut.await?;

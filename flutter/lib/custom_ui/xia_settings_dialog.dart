@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,11 +7,14 @@ import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/shortcut_model.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'design/xia_tokens.dart';
 import 'mobile/xia_server_address_dialog.dart';
+import 'xia_autostart.dart';
 import 'xia_server_options.dart';
 import 'xia_settings_style.dart';
+import 'xia_update_dialog.dart';
 
 /// Xia 远程风格的设置弹框：顶部图标标签栏，常规 / 安全 / 键盘 / 网络 / 显示，
 /// 设置项复用桌面端设置内容，并以 Xia 卡片与开关的样式呈现。
@@ -25,14 +29,20 @@ Future<void> showXiaSettingsDialog(
   );
 }
 
-enum _XiaPane { keyboard }
+enum _XiaPane { keyboard, permissions }
 
 class _XiaTab {
-  const _XiaTab({required this.label, required this.icon, required this.value});
+  const _XiaTab({
+    required this.label,
+    required this.icon,
+    required this.value,
+    this.width = 52,
+  });
 
   final String label;
   final IconData icon;
   final Object value;
+  final double width;
 }
 
 class _XiaSettingsDialog extends StatefulWidget {
@@ -51,6 +61,12 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
           label: translate('General'),
           icon: Icons.settings_outlined,
           value: SettingsTabKey.general),
+    if (isMacOS)
+      _XiaTab(
+          label: translate('Permissions'),
+          icon: Icons.verified_user_outlined,
+          value: _XiaPane.permissions,
+          width: 70),
     if (DesktopSettingPage.tabKeys.contains(SettingsTabKey.safety))
       _XiaTab(
           label: translate('Security'),
@@ -105,6 +121,8 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
     double height = maxHeight;
     if (_selected == _XiaPane.keyboard) {
       height = math.min(250.0, maxHeight);
+    } else if (_selected == _XiaPane.permissions) {
+      height = math.min(380.0, maxHeight);
     } else if (_selected == SettingsTabKey.network) {
       height = math.min(440.0, maxHeight);
     }
@@ -220,7 +238,7 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
         behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => _selected = tab.value),
         child: Container(
-          width: 52,
+          width: tab.width,
           height: 52,
           decoration: BoxDecoration(
             color: selected ? XiaColors.surface : Colors.transparent,
@@ -264,13 +282,31 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
     if (selected == _XiaPane.keyboard) {
       return const _XiaKeyboardPane();
     }
+    if (selected == _XiaPane.permissions) {
+      return const _XiaPermissionsPane();
+    }
     final tab = selected as SettingsTabKey;
+    if (tab == SettingsTabKey.general && isMacOS) {
+      return Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(22, 10, 22, 4),
+            child: _XiaAutostartCard(),
+          ),
+          Expanded(child: _stockPane(tab, top: 0)),
+        ],
+      );
+    }
     if (tab == SettingsTabKey.network) {
       return Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 10, 22, 4),
             child: _XiaServerCard(),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(22, 0, 22, 4),
+            child: _XiaUpdateSourceCard(),
           ),
           Expanded(child: _stockPane(tab, top: 0)),
         ],
@@ -503,6 +539,280 @@ class _XiaKeyboardPaneState extends State<_XiaKeyboardPane> {
   }
 }
 
+class _XiaPermissionsPane extends StatefulWidget {
+  const _XiaPermissionsPane();
+
+  @override
+  State<_XiaPermissionsPane> createState() => _XiaPermissionsPaneState();
+}
+
+class _XiaPermissionsPaneState extends State<_XiaPermissionsPane> {
+  bool _screenRecording = false;
+  bool _accessibility = false;
+  bool _inputMonitoring = false;
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      _refresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (!isMacOS) {
+      return;
+    }
+    final screenRecording = bind.mainIsCanScreenRecording(prompt: false);
+    final accessibility = bind.mainIsProcessTrusted(prompt: false);
+    final inputMonitoring = bind.mainIsCanInputMonitoring(prompt: false);
+    if (!mounted ||
+        (screenRecording == _screenRecording &&
+            accessibility == _accessibility &&
+            inputMonitoring == _inputMonitoring)) {
+      return;
+    }
+    setState(() {
+      _screenRecording = screenRecording;
+      _accessibility = accessibility;
+      _inputMonitoring = inputMonitoring;
+    });
+  }
+
+  Future<void> _configureScreenRecording() async {
+    bind.mainIsCanScreenRecording(prompt: true);
+    await launchUrl(Uri.parse(
+        'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
+  }
+
+  Future<void> _configureAccessibility() async {
+    bind.mainIsProcessTrusted(prompt: true);
+    await launchUrl(Uri.parse(
+        'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'));
+  }
+
+  Future<void> _configureInputMonitoring() async {
+    bind.mainIsCanInputMonitoring(prompt: true);
+    await launchUrl(Uri.parse(
+        'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    XiaColors.apply(context);
+    final allGranted = _screenRecording && _accessibility && _inputMonitoring;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 10, 22, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _statusCard(allGranted),
+          _XiaCardBox(children: [
+            _permissionRow(
+              icon: Icons.monitor_outlined,
+              title: translate('Screen Recording'),
+              description:
+                  translate('Required to view the screen of this Mac.'),
+              granted: _screenRecording,
+              onConfigure: () => unawaited(_configureScreenRecording()),
+            ),
+            _uuDivider(),
+            _permissionRow(
+              icon: Icons.mouse_outlined,
+              title: translate('Accessibility'),
+              description: translate(
+                  'Required to control the mouse and keyboard. Without it, you can see the screen but cannot operate.'),
+              granted: _accessibility,
+              onConfigure: () => unawaited(_configureAccessibility()),
+            ),
+            _uuDivider(),
+            _permissionRow(
+              icon: Icons.keyboard_outlined,
+              title: translate('Input Monitoring'),
+              description: translate('Required to receive keyboard input.'),
+              granted: _inputMonitoring,
+              onConfigure: () => unawaited(_configureInputMonitoring()),
+            ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
+            child: Text(
+              translate(
+                  'Restart the app after granting Screen Recording for it to take effect.'),
+              style: TextStyle(
+                fontSize: 11,
+                color: XiaColors.textTertiary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusCard(bool allGranted) {
+    final color = allGranted ? XiaColors.success : XiaColors.warningInk;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: allGranted
+            ? XiaColors.success.withOpacity(0.10)
+            : XiaColors.warningSoft,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+            color: allGranted
+                ? XiaColors.success.withOpacity(0.25)
+                : XiaColors.warningBorder),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            allGranted
+                ? Icons.check_circle_rounded
+                : Icons.warning_amber_rounded,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              allGranted
+                  ? translate('All required permissions are granted')
+                  : translate(
+                      'Some permissions are missing. Remote control may not work.'),
+              style: TextStyle(fontSize: 13, color: XiaColors.textPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _permissionRow({
+    required IconData icon,
+    required String title,
+    required String description,
+    required bool granted,
+    required VoidCallback onConfigure,
+  }) {
+    final color = granted ? XiaColors.success : XiaColors.danger;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 18, color: XiaColors.textSecondary),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: XiaColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: color.withOpacity(0.10),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        granted
+                            ? translate('Granted')
+                            : translate('Not granted'),
+                        style: TextStyle(fontSize: 11, color: color),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  description,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: XiaColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: _XiaGrayButton(
+              label: translate('Configure'),
+              onTap: onConfigure,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _XiaAutostartCard extends StatefulWidget {
+  const _XiaAutostartCard();
+
+  @override
+  State<_XiaAutostartCard> createState() => _XiaAutostartCardState();
+}
+
+class _XiaAutostartCardState extends State<_XiaAutostartCard> {
+  bool _enabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _enabled = xiaAutostartEnabled();
+  }
+
+  Future<void> _toggle(bool value) async {
+    try {
+      await xiaSetAutostart(value);
+    } catch (e) {
+      debugPrint('Failed to update autostart: $e');
+    }
+    if (mounted) {
+      setState(() => _enabled = xiaAutostartEnabled());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    XiaColors.apply(context);
+    return _XiaCardBox(
+      children: [
+        _XiaSwitchRow(
+          label: translate('Start on boot'),
+          value: _enabled,
+          onChanged: _toggle,
+        ),
+      ],
+    );
+  }
+}
+
 class _XiaServerCard extends StatefulWidget {
   const _XiaServerCard();
 
@@ -538,6 +848,59 @@ class _XiaServerCardState extends State<_XiaServerCard> {
                     const SizedBox(height: 2),
                     Text(
                       xiaCurrentServerAddress(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 12, color: XiaColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              _XiaGrayButton(label: translate('Change'), onTap: _change),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _XiaUpdateSourceCard extends StatefulWidget {
+  const _XiaUpdateSourceCard();
+
+  @override
+  State<_XiaUpdateSourceCard> createState() => _XiaUpdateSourceCardState();
+}
+
+class _XiaUpdateSourceCardState extends State<_XiaUpdateSourceCard> {
+  Future<void> _change() async {
+    if (await showXiaUpdateSourceDialog(context) && mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    XiaColors.apply(context);
+    return _XiaCardBox(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      translate('Update source'),
+                      style: TextStyle(
+                          fontSize: 13, color: XiaColors.textPrimary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      xiaUpdateSourceLabel(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

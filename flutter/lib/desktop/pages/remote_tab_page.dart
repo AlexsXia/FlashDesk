@@ -21,6 +21,7 @@ import 'package:get/get.dart';
 import 'package:bot_toast/bot_toast.dart';
 
 import '../../common/widgets/dialog.dart';
+import '../../custom_ui/desktop/xia_remote_drop_area.dart';
 import '../../custom_ui/desktop/xia_remote_tab_bar.dart';
 import '../../custom_ui/widgets/xia_exit_confirm.dart';
 import '../../models/platform_model.dart';
@@ -222,16 +223,19 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
     final child = Scaffold(
       backgroundColor: Theme.of(context).colorScheme.background,
       body: customUi
-          ? Stack(
-              children: [
-                Positioned.fill(child: tabView),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: XiaRemoteTabBar(controller: tabController),
-                ),
-              ],
+          ? XiaRemoteDropArea(
+              controller: tabController,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: tabView),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: XiaRemoteTabBar(controller: tabController),
+                  ),
+                ],
+              ),
             )
           : tabView,
     );

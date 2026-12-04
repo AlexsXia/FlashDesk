@@ -50,9 +50,13 @@ Future<void> applyXiaInputDefaults() async {
   }
 }
 
-/// 桌面远控默认按窗口自适应缩放，避免 Retina 高分屏画面只占中间一小块、
-/// 指针移到黑边后与远端光标错位。在自定义菜单里选过缩放方式后以选择为准。
+/// 桌面远控每次连接都从窗口自适应开始：Retina 高分屏按原始大小只占中间
+/// 一小块，手动选了大分辨率又会超出窗口。手动缩放只在当前会话生效；
+/// 画面超出窗口时用滚动条查看，而不是跟随鼠标平移。
 Future<void> applyXiaViewStyle(FFI ffi) async {
+  await bind.sessionSetScrollStyle(
+      sessionId: ffi.sessionId, value: kRemoteScrollStyleBar);
+  await ffi.canvasModel.updateScrollStyle();
   String? sessionStyle;
   for (var i = 0; i < 20; i++) {
     sessionStyle = await bind.sessionGetViewStyle(sessionId: ffi.sessionId);
@@ -62,8 +66,7 @@ Future<void> applyXiaViewStyle(FFI ffi) async {
   if (sessionStyle == null) {
     return;
   }
-  final preferred = bind.mainGetLocalOption(key: xiaViewStyleOption).trim();
-  final style = xiaResolveViewStyle(preferred, sessionStyle);
+  final style = xiaInitialViewStyle(sessionStyle);
   if (style != sessionStyle) {
     await bind.sessionSetViewStyle(sessionId: ffi.sessionId, value: style);
   }
@@ -129,18 +132,6 @@ Future<void> setXiaPointerSpeed(XiaPointerSpeed speed) {
   xiaPointerSpeedNotifier.value = speed;
   return bind.mainSetLocalOption(
       key: xiaPointerSpeedOption, value: speed.name);
-}
-
-/// 远控窗口默认使用 Xia 顶栏，隐藏 stock 浮动工具栏。
-const xiaRemoteToolbarOption = 'xia-show-remote-toolbar';
-
-final ValueNotifier<bool> xiaRemoteToolbarVisible = ValueNotifier<bool>(
-    bind.mainGetLocalOption(key: xiaRemoteToolbarOption) == 'Y');
-
-Future<void> setXiaRemoteToolbarVisible(bool visible) {
-  xiaRemoteToolbarVisible.value = visible;
-  return bind.mainSetLocalOption(
-      key: xiaRemoteToolbarOption, value: visible ? 'Y' : 'N');
 }
 
 /// 小窗模式打开期间不再发起新的远控，同一时间只维持一个会话。

@@ -231,6 +231,7 @@ class RustDeskMultiWindowManager {
     bool? isRDP,
     bool? isSharedPassword,
     String? connToken,
+    List<String>? files,
   }) async {
     var params = {
       "type": type.index,
@@ -252,6 +253,9 @@ class RustDeskMultiWindowManager {
     }
     if (loginMethod.isNotEmpty) {
       params['loginMethod'] = loginMethod;
+    }
+    if (files != null && files.isNotEmpty) {
+      params['files'] = files;
     }
     final msg = jsonEncode(params);
 
@@ -299,6 +303,7 @@ class RustDeskMultiWindowManager {
     bool? isSharedPassword,
     bool? forceRelay,
     String? connToken,
+    List<String>? files,
   }) async {
     return await newSession(
       WindowType.FileTransfer,
@@ -310,6 +315,7 @@ class RustDeskMultiWindowManager {
       forceRelay: forceRelay,
       isSharedPassword: isSharedPassword,
       connToken: connToken,
+      files: files,
     );
   }
 

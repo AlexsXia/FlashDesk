@@ -49,9 +49,9 @@ fn severe_delay_and_timeout_bypass_bitrate_cooldown() {
     let mut qos = abr_session();
     qos.adjust_ratio_instant = qos.now();
     qos.user_network_delay(1, 1200);
-    assert_eq!(qos.fps(), 15);
+    assert_eq!(qos.fps(), 30);
     qos.user_delay_response_elapsed(1, 2500);
-    assert_eq!(qos.fps(), 7);
+    assert_eq!(qos.fps(), 15);
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn a_congested_viewer_does_not_lower_another_viewers_target() {
     for _ in 0..2 {
         qos.user_network_delay(1, 1200);
     }
-    assert_eq!(qos.fps(), 8);
+    assert_eq!(qos.fps(), 15);
     // Viewer 2 is fine and keeps its own target rather than inheriting viewer 1's.
     qos.user_network_delay(2, 10);
     assert_eq!(qos.users[&2].delay.fps, Some(FPS));

@@ -1233,6 +1233,30 @@ class RustdeskImpl {
     throw UnimplementedError("mainGetSoftwareUpdateUrl");
   }
 
+  String mainFlashdeskUpdateState({dynamic hint}) {
+    throw UnimplementedError("mainFlashdeskUpdateState");
+  }
+
+  Future<void> mainFlashdeskUpdateCheck({dynamic hint}) {
+    throw UnimplementedError("mainFlashdeskUpdateCheck");
+  }
+
+  Future<void> mainFlashdeskUpdateDownload({dynamic hint}) {
+    throw UnimplementedError("mainFlashdeskUpdateDownload");
+  }
+
+  Future<void> mainFlashdeskUpdateInstall({dynamic hint}) {
+    throw UnimplementedError("mainFlashdeskUpdateInstall");
+  }
+
+  Future<void> mainFlashdeskUpdateCancel({dynamic hint}) {
+    throw UnimplementedError("mainFlashdeskUpdateCancel");
+  }
+
+  String mainFlashdeskUpdateManifestUrl({dynamic hint}) {
+    throw UnimplementedError("mainFlashdeskUpdateManifestUrl");
+  }
+
   Future<String> mainGetHomeDir({dynamic hint}) {
     return Future.value('');
   }

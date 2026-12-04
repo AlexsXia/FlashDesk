@@ -26,6 +26,7 @@ import '../../common.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import '../widgets/popup_menu.dart';
+import '../../custom_ui/xia_drag_send.dart';
 
 /// status of location bar
 enum LocationStatus {
@@ -60,7 +61,8 @@ class FileManagerPage extends StatefulWidget {
       required this.isSharedPassword,
       this.tabController,
       this.connToken,
-      this.forceRelay})
+      this.forceRelay,
+      this.files})
       : super(key: key);
   final String id;
   final String? password;
@@ -69,9 +71,27 @@ class FileManagerPage extends StatefulWidget {
   final bool? forceRelay;
   final String? connToken;
   final DesktopTabController? tabController;
+
+  /// Files dropped onto a remote session, sent once this transfer connects.
+  final List<String>? files;
   final SimpleWrapper<State<FileManagerPage>?> _lastState = SimpleWrapper(null);
 
   FFI get ffi => (_lastState.value! as _FileManagerPageState)._ffi;
+
+  /// Sends [files] through this page's transfer session once it is ready.
+  void sendDroppedFiles(List<String> files) {
+    final state = _lastState.value;
+    if (state is _FileManagerPageState) {
+      state.queueDroppedFiles(files);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final retry = _lastState.value;
+        if (retry is _FileManagerPageState) {
+          retry.queueDroppedFiles(files);
+        }
+      });
+    }
+  }
 
   @override
   State<StatefulWidget> createState() {
@@ -110,6 +130,10 @@ class _FileManagerPageState extends State<FileManagerPage>
           .showLoading(translate('Connecting...'), onCancel: closeConnection);
     });
     Get.put<FFI>(_ffi, tag: 'ft_${widget.id}');
+    final files = widget.files;
+    if (files != null && files.isNotEmpty) {
+      xiaQueueDroppedFiles(_ffi, files);
+    }
     WakelockManager.enable(_uniqueKey);
     if (isWeb) {
       _ffi.ffiModel.updateEventListener(_ffi.sessionId, widget.id);
@@ -400,6 +424,10 @@ class _FileManagerPageState extends State<FileManagerPage>
                 : statusListView(jobController.jobTable),
           )),
     );
+  }
+
+  void queueDroppedFiles(List<String> files) {
+    xiaQueueDroppedFiles(_ffi, files);
   }
 
   void handleDragDone(DropDoneDetails details, bool isLocal) {

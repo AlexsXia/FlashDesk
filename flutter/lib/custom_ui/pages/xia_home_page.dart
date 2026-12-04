@@ -24,6 +24,7 @@ import '../xia_auth.dart';
 import '../xia_login_dialog.dart';
 import '../xia_peer.dart';
 import '../xia_settings_dialog.dart';
+import '../xia_update_dialog.dart';
 import '../xia_wallpaper.dart';
 import '../widgets/xia_account.dart';
 import '../widgets/xia_buttons.dart';
@@ -73,6 +74,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
     unawaited(xiaSyncDeviceSecret());
     _searchController.addListener(_onSearchChanged);
     _initOnlineTracking();
+    startXiaUpdateWatcher();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
@@ -2486,7 +2488,7 @@ class _XiaHomePageState extends State<XiaHomePage> {
                     unawaited(_logout());
                     break;
                   case 'check-update':
-                    checkUpdate();
+                    unawaited(showXiaUpdateDialog(context));
                     break;
                   case 'local':
                     _showLocalInfo();

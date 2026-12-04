@@ -59,6 +59,7 @@ class _FileManagerTabPageState extends State<FileManagerTabPage> {
           tabController: tabController,
           forceRelay: params['forceRelay'],
           connToken: params['connToken'],
+          files: (params['files'] as List?)?.cast<String>(),
         )));
   }
 
@@ -73,6 +74,23 @@ class _FileManagerTabPageState extends State<FileManagerTabPage> {
       if (call.method == kWindowEventNewFileTransfer) {
         final args = jsonDecode(call.arguments);
         final id = args['id'];
+        final rawFiles = args['files'] as List?;
+        final files =
+            rawFiles == null ? <String>[] : rawFiles.cast<String>().toList();
+        if (files.isNotEmpty) {
+          for (final tab in tabController.state.value.tabs) {
+            if (tab.key == id) {
+              final page = tab.page;
+              if (page is FileManagerPage) {
+                tabController.jumpToByKey(id);
+                WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => page.sendDroppedFiles(files));
+              }
+              windowOnTop(windowId());
+              return;
+            }
+          }
+        }
         windowOnTop(windowId());
         tabController.add(TabInfo(
             key: id,
@@ -97,6 +115,7 @@ class _FileManagerTabPageState extends State<FileManagerTabPage> {
               tabController: tabController,
               forceRelay: args['forceRelay'],
               connToken: args['connToken'],
+              files: files,
             )));
       } else if (call.method == "onDestroy") {
         tabController.clear();

@@ -582,20 +582,18 @@ impl Client {
             contained,
         )
         .boxed();
-        if has_webrtc_offerer {
-            return race_transports_prefer_webrtc(
-                preferred_fut,
-                vec![fallback_fut],
-                Self::relay_fallback_delay_ms(),
-                |result| result.0 .1,
-            )
-            .await;
-        }
-        let connect_futures = vec![preferred_fut, fallback_fut];
-        match select_ok(connect_futures).await {
-            Ok(conn) => Ok((conn.0 .0, conn.0 .1, conn.0 .2)),
-            Err(e) => Err(e),
-        }
+        // Prefer P2P in both shapes: the preferred round carries every direct transport, the
+        // fallback round only a TCP punch. A relayed result is held for the window while the
+        // other round still has a direct attempt in flight — the relay's TCP connect otherwise
+        // beats an IPv6 punch or WebRTC attempt that is about to succeed — and committed at
+        // once both rounds have settled.
+        race_transports_prefer_webrtc(
+            preferred_fut,
+            vec![fallback_fut],
+            Self::relay_fallback_delay_ms(),
+            |result| result.0 .1,
+        )
+        .await
     }
 
     fn is_expected_webrtc_ice_candidate(ice: &IceCandidate, session_key: &str) -> bool {
@@ -1057,11 +1055,15 @@ impl Client {
                         );
                         start = Instant::now();
                         let mut connect_futures = Vec::new();
+                        // Kept apart from `connect_futures` until the race below decides which
+                        // side it takes: the preferred leg when no WebRTC answer is raced, an
+                        // ordinary contender when one is.
+                        let mut ipv6_fut = None;
                         if let Some(s) = ipv6.0 {
                             let addr = AddrMangle::decode(&rr.socket_addr_v6);
                             if addr.port() > 0 {
                                 if s.connect(addr).await.is_ok() {
-                                    connect_futures.push(
+                                    ipv6_fut = Some(
                                         async move {
                                             let (conn, kcp, typ) =
                                                 udp_nat_connect(s, "IPv6", CONNECT_TIMEOUT).await?;
@@ -1149,6 +1151,9 @@ impl Client {
                         // secure_connection, so cancellation of this future by the outer race (or a
                         // secure-handshake failure) closes the pc instead of leaking it. It is
                         // disarmed only once WebRTC is confirmed the winning, secured transport.
+                        if webrtc_for_connect.is_some() {
+                            connect_futures.extend(ipv6_fut.take());
+                        }
                         let mut webrtc_guard = None;
                         let race_result = if let Some(webrtc) = webrtc_for_connect {
                             webrtc_guard = Some(OffererGuard::new(webrtc.clone()));
@@ -1184,6 +1189,18 @@ impl Client {
                                 )
                                 .await
                             }
+                        } else if let Some(ipv6_fut) = ipv6_fut {
+                            // The relay's TCP connect completes well ahead of punch + KCP's peer
+                            // round trips, so a plain select_ok hands the session to the relay and
+                            // cancels a v6 handshake that was about to succeed. Hold the relay for
+                            // the same window the WebRTC race uses instead.
+                            race_transports_prefer_webrtc(
+                                ipv6_fut,
+                                connect_futures,
+                                Self::relay_fallback_delay_ms(),
+                                |result| result.3,
+                            )
+                            .await
                         } else {
                             // Run all connection attempts concurrently, take the first success.
                             select_ok(connect_futures).await.map(|r| r.0)

@@ -1365,10 +1365,11 @@ pub fn get_webrtc_enabled() -> bool {
 
 pub fn get_local_option(key: &str) -> String {
     let v = LocalConfig::get_option(key);
-    if key == keys::OPTION_ENABLE_UDP_PUNCH
-        || key == keys::OPTION_ENABLE_IPV6_PUNCH
-        || key == keys::OPTION_ENABLE_WEBRTC
-    {
+    // FlashDesk: UDP/IPv6 punching stay on by default with a self-hosted server as long as it
+    // forwards the punch fields (our hbbs does); a direct connection is then tried first and
+    // relay remains the fallback. WebRTC keeps the upstream default: its SDP fields are not
+    // forwarded by hbbs, so enabling it in a private deployment would only waste an attempt.
+    if key == keys::OPTION_ENABLE_WEBRTC {
         if v.is_empty() {
             if !is_public(&Config::get_rendezvous_server()) {
                 return "N".to_owned();

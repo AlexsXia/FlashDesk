@@ -6,6 +6,7 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock build.rs .env db_v2.sqlite3 ./
 COPY src ./src
 COPY libs ./libs
+COPY third_party ./third_party
 RUN cargo build --release --locked --all-features
 
 FROM debian:bookworm-slim

@@ -1,0 +1,49 @@
+version: '3'
+
+networks:
+  flashdesk-net:
+    external: false
+
+services:
+  hbbs:
+    container_name: hbbs
+    ports:
+      - 21115:21115
+      - 21116:21116
+      - 21116:21116/udp
+      - 21118:21118
+    image: flashdesk-server:latest
+    command: hbbs -r flashdesk.example.com:21117
+    volumes:
+      - ./data:/root
+    networks:
+      - flashdesk-net
+    depends_on:
+      - hbbr
+    restart: unless-stopped
+
+  hbbr:
+    container_name: hbbr
+    ports:
+      - 21117:21117
+      - 21119:21119
+    image: flashdesk-server:latest
+    command: hbbr
+    volumes:
+      - ./data:/root
+    networks:
+      - flashdesk-net
+    restart: unless-stopped
+
+  account-api:
+    build: ./account-server
+    image: flashdesk-account-api:latest
+    container_name: flashdesk-account-api
+    ports:
+      - 21114:21114
+    volumes:
+      - ./account-data:/data
+    environment:
+      ACCOUNT_BIND: 0.0.0.0:21114
+      ACCOUNT_DB: /data/account.db
+    restart: unless-stopped

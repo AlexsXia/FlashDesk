@@ -8,7 +8,7 @@ use hbb_common::{
     anyhow::Context,
     bail,
     base64::{engine::general_purpose::STANDARD, Engine as _},
-    config::LocalConfig,
+    config::{Config, LocalConfig},
     get_version_number, log,
     sodiumoxide::{
         self,
@@ -476,7 +476,14 @@ fn is_loopback(host: &str) -> bool {
 
 fn http_client(url: &str) -> ResultType<reqwest::blocking::Client> {
     if url.starts_with("https://") {
-        Ok(crate::hbbs_http::create_http_client_with_url_strict(url)?)
+        if Config::get_socks().is_some() {
+            return crate::hbbs_http::create_http_client_with_url_strict(url);
+        }
+        // Built without `no_proxy()` so the client follows the system proxy
+        // (`system-proxy` feature), the way browsers on the same machine do.
+        Ok(reqwest::blocking::Client::builder()
+            .connect_timeout(MANIFEST_TIMEOUT)
+            .build()?)
     } else {
         Ok(reqwest::blocking::Client::builder()
             .no_proxy()

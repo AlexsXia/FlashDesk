@@ -24,6 +24,23 @@ beforeSettings { settings ->
     addMirror(settings.pluginManagement.repositories)
 }
 
+def redirectCentral = { repos ->
+    repos.findAll(isCentral).each { repo -> repo.url = mirrorUrl }
+}
+
+// Plugin subprojects (desktop_drop is one) resolve their own buildscript
+// classpath and dependencies through repositories declared in their
+// build.gradle. Those blocks run after this callback and append google() +
+// mavenCentral() themselves, so every Central repository added there is
+// pointed at the mirror before it is used.
+beforeProject { project ->
+    redirectCentral(project.buildscript.repositories)
+    redirectCentral(project.repositories)
+    def redirect = { repo -> if (isCentral(repo)) { repo.url = mirrorUrl } }
+    project.buildscript.repositories.whenObjectAdded(redirect)
+    project.repositories.whenObjectAdded(redirect)
+}
+
 settingsEvaluated { settings ->
     def replaceCentral = { repos ->
         def central = repos.findAll(isCentral)

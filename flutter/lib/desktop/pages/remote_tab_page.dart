@@ -225,15 +225,10 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
       body: customUi
           ? XiaRemoteDropArea(
               controller: tabController,
-              child: Stack(
+              child: Column(
                 children: [
-                  Positioned.fill(child: tabView),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: XiaRemoteTabBar(controller: tabController),
-                  ),
+                  XiaRemoteTabBar(controller: tabController),
+                  Expanded(child: tabView),
                 ],
               ),
             )

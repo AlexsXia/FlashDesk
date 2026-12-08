@@ -44,10 +44,13 @@ class StateGlobal {
   int get windowId => _windowId;
   RxBool get fullscreen => _fullscreen;
   bool get isMinimized => _isMinimized;
-  // The custom UI tab bar floats over the page view instead of occupying space,
-  // so it must not shift the remote canvas.
-  double get tabBarHeight =>
-      fullscreen.isTrue || _isCustomUi ? 0 : kDesktopRemoteTabBarHeight;
+  // The custom UI tab bar is laid out above the page view, so the canvas
+  // starts below it. Fullscreen hides the bar.
+  double get tabBarHeight => fullscreen.isTrue
+      ? 0
+      : _isCustomUi
+          ? kXiaRemoteTabBarHeight
+          : kDesktopRemoteTabBarHeight;
   RxBool get showTabBar => _showTabBar;
   RxDouble get resizeEdgeSize => _resizeEdgeSize;
   RxDouble get windowBorderWidth => _windowBorderWidth;

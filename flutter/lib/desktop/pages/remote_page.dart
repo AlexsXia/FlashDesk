@@ -819,7 +819,7 @@ class _RemotePageState extends State<RemotePage>
               child: Obx(
                 () => Padding(
                   padding: EdgeInsets.only(
-                      top: stateGlobal.fullscreen.isTrue ? 10 : 52),
+                      top: stateGlobal.fullscreen.isTrue ? 10 : 8),
                   child: Center(
                     child: XiaSessionCapsule(
                       page: widget,

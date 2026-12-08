@@ -98,7 +98,7 @@ class _XiaRemoteTabBarState extends State<XiaRemoteTabBar> {
             : () => toggleMaximize(false)
                 .then((value) => stateGlobal.setMaximized(value)),
         child: Container(
-          height: 44,
+          height: kXiaRemoteTabBarHeight,
           padding: EdgeInsets.only(left: isMacOS ? 78 : 10, right: 8),
           decoration: BoxDecoration(
             color: const Color(0xFFD7DCE0),

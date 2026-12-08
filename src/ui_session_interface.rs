@@ -797,6 +797,21 @@ impl<T: InvokeUiSession> Session<T> {
         self.send(Data::Message(msg_out));
     }
 
+    /// Ask the peer to put [paths], already uploaded to it, into the file
+    /// manager folder shown at screen point ([x], [y]).
+    pub fn drop_files_at_point(&self, x: i32, y: i32, paths: Vec<String>) {
+        let mut misc = Misc::new();
+        misc.set_drop_files_at_point(DropFilesAtPoint {
+            paths,
+            x,
+            y,
+            ..Default::default()
+        });
+        let mut msg_out = Message::new();
+        msg_out.set_misc(misc);
+        self.send(Data::Message(msg_out));
+    }
+
     // Terminal methods
     pub fn open_terminal(&self, terminal_id: i32, rows: u32, cols: u32) {
         let mut action = TerminalAction::new();

@@ -60,6 +60,10 @@ class _FileManagerTabPageState extends State<FileManagerTabPage> {
           forceRelay: params['forceRelay'],
           connToken: params['connToken'],
           files: (params['files'] as List?)?.cast<String>(),
+          silent: params['silent'] == true,
+          dropX: params['dropX'],
+          dropY: params['dropY'],
+          dropSessionId: params['dropSessionId'],
         )));
   }
 

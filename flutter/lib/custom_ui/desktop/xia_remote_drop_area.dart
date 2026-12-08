@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/model.dart';
@@ -40,7 +41,7 @@ class _XiaRemoteDropAreaState extends State<XiaRemoteDropArea> {
     return page is RemotePage && page.hasState ? page : null;
   }
 
-  Future<void> _send(List<String> paths) async {
+  Future<void> _send(List<String> paths, {int? dropX, int? dropY}) async {
     final page = _selectedPage;
     if (page == null || paths.isEmpty) return;
     final ffi = page.ffi;
@@ -52,6 +53,10 @@ class _XiaRemoteDropAreaState extends State<XiaRemoteDropArea> {
           '',
       connToken: bind.sessionGetConnToken(sessionId: ffi.sessionId),
       files: paths,
+      silent: true,
+      dropX: dropX,
+      dropY: dropY,
+      dropSessionId: dropX == null || dropY == null ? null : ffi.sessionId.uuid,
     );
   }
 
@@ -69,7 +74,21 @@ class _XiaRemoteDropAreaState extends State<XiaRemoteDropArea> {
       onDragExited: (_) => _dragging.value = false,
       onDragDone: (detail) {
         _dragging.value = false;
-        unawaited(_send([for (final file in detail.files) file.path]));
+        final page = _selectedPage;
+        Offset? point;
+        if (!isWeb &&
+            page != null &&
+            page.ffi.ffiModel.pi
+                    .platformAdditions[kPlatformAdditionsDropFilesAtPoint] ==
+                true) {
+          point = page.ffi.inputModel
+              .remotePointFromViewPosition(detail.globalPosition);
+        }
+        unawaited(_send(
+          [for (final file in detail.files) file.path],
+          dropX: point?.dx.round(),
+          dropY: point?.dy.round(),
+        ));
       },
       child: Stack(
         children: [

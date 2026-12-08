@@ -69,6 +69,11 @@ class FileModel {
   SessionID get sessionId => getSessionID();
   late final FileDialogEventLoop evtLoop;
 
+  /// Set while files dropped on a remote session are transferred without a
+  /// visible window. The first overwrite conflict reveals that window.
+  bool silentTransfer = false;
+  VoidCallback? onSilentConflict;
+
   FileModel(this.parent) {
     getSessionID = () => parent.target!.sessionId;
     getDialogManager = () => parent.target?.dialogManager;
@@ -159,6 +164,10 @@ class FileModel {
     if (id == null || !jobController.hasTransferConflictJob(id)) {
       debugPrint("Ignore stale override confirm event: $evt");
       return;
+    }
+    if (silentTransfer) {
+      silentTransfer = false;
+      onSilentConflict?.call();
     }
     evtLoop.pushEvent(
         _FileDialogEvent(WeakReference(this), FileDialogType.overwrite, evt));

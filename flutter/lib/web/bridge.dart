@@ -551,6 +551,16 @@ class RustdeskImpl {
         () => js.context.callMethod('setByName', ['send_chat', text]));
   }
 
+  /// No Web counterpart; files dropped on Web go through the desktop flow.
+  Future<void> sessionDropFilesAtPoint(
+      {required UuidValue sessionId,
+      required int x,
+      required int y,
+      required List<String> paths,
+      dynamic hint}) {
+    return Future.value();
+  }
+
   Future<void> sessionPeerOption(
       {required UuidValue sessionId,
       required String name,

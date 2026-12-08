@@ -2299,6 +2299,25 @@ class InputModel {
     );
   }
 
+  /// Maps a window-global position, such as the point a file was dropped on,
+  /// to the peer point it shows. Null when it shows no peer point.
+  Offset? remotePointFromViewPosition(Offset position) {
+    final target = parent.target;
+    if (target == null) return null;
+    final rect = target.ffiModel.rect;
+    if (rect == null) return null;
+    final point = _handlePointerDevicePos(
+      kPointerEventKindMouse,
+      position.dx - CanvasModel.leftToEdge,
+      position.dy - CanvasModel.topToEdge,
+      false,
+      CanvasCoords.fromCanvasModel(target.canvasModel),
+      rect,
+      kMouseEventTypeDefault,
+    );
+    return point == null ? null : Offset(point.x, point.y);
+  }
+
   bool _isInCurrentWindow(double x, double y) {
     var w = _windowRect!.width;
     var h = _windowRect!.height;

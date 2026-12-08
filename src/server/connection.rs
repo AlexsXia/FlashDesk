@@ -1997,6 +1997,7 @@ impl Connection {
                 "supported_privacy_mode_impl".into(),
                 json!(privacy_mode::get_supported_privacy_mode_impl()),
             );
+            platform_additions.insert("drop_files_at_point".into(), json!(true));
         }
         #[cfg(target_os = "macos")]
         {
@@ -4102,6 +4103,14 @@ impl Connection {
                             self.video_source(),
                         ) {
                             self.send(msg_out).await;
+                        }
+                    }
+                    #[cfg(windows)]
+                    Some(misc::Union::DropFilesAtPoint(d)) => {
+                        if self.is_remote() {
+                            crate::platform::windows::explorer_drop::drop_files_at_point(
+                                d.x, d.y, d.paths,
+                            );
                         }
                     }
                     // Only to a connection the cursor service would send the shape to.
@@ -6254,6 +6263,7 @@ impl Connection {
             Some(misc::Union::ChangeResolution(_)) => "misc.change_resolution",
             Some(misc::Union::ChangeDisplayResolution(_)) => "misc.change_display_resolution",
             Some(misc::Union::MessageQuery(_)) => "misc.message_query",
+            Some(misc::Union::DropFilesAtPoint(_)) => "misc.drop_files_at_point",
             Some(misc::Union::FollowCurrentDisplay(_)) => "misc.follow_current_display",
             Some(misc::Union::SwitchSidesRequest(_)) => "misc.switch_sides_request",
             Some(_) => "misc.other",

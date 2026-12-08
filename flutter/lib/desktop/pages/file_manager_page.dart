@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:extended_text/extended_text.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/desktop/widgets/dragable_divider.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_hbb/desktop/widgets/list_search_action_listener.dart';
 import 'package:flutter_hbb/desktop/widgets/menu_button.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/file_model.dart';
+import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:flutter_hbb/web/dummy.dart'
@@ -62,7 +64,11 @@ class FileManagerPage extends StatefulWidget {
       this.tabController,
       this.connToken,
       this.forceRelay,
-      this.files})
+      this.files,
+      this.silent = false,
+      this.dropX,
+      this.dropY,
+      this.dropSessionId})
       : super(key: key);
   final String id;
   final String? password;
@@ -74,6 +80,14 @@ class FileManagerPage extends StatefulWidget {
 
   /// Files dropped onto a remote session, sent once this transfer connects.
   final List<String>? files;
+
+  /// Keep the window hidden and send [files] straight to the remote desktop.
+  final bool silent;
+
+  /// Where on the remote screen [files] were dropped, if known.
+  final int? dropX;
+  final int? dropY;
+  final String? dropSessionId;
   final SimpleWrapper<State<FileManagerPage>?> _lastState = SimpleWrapper(null);
 
   FFI get ffi => (_lastState.value! as _FileManagerPageState)._ffi;
@@ -131,7 +145,15 @@ class _FileManagerPageState extends State<FileManagerPage>
     });
     Get.put<FFI>(_ffi, tag: 'ft_${widget.id}');
     final files = widget.files;
-    if (files != null && files.isNotEmpty) {
+    if (widget.silent) {
+      _ffi.fileModel.silentTransfer = true;
+      _ffi.fileModel.onSilentConflict = _onSilentConflict;
+      if (files != null && files.isNotEmpty) {
+        unawaited(_runSilentDrop(files));
+      } else {
+        unawaited(_closeSilentWindow());
+      }
+    } else if (files != null && files.isNotEmpty) {
       xiaQueueDroppedFiles(_ffi, files);
     }
     WakelockManager.enable(_uniqueKey);
@@ -147,8 +169,64 @@ class _FileManagerPageState extends State<FileManagerPage>
     WidgetsBinding.instance.addObserver(this);
   }
 
+  bool _autoCloseSilent = true;
+
+  Future<void> _runSilentDrop(List<String> files) async {
+    var completed = false;
+    final dropX = widget.dropX;
+    final dropY = widget.dropY;
+    final dropSessionId = widget.dropSessionId;
+    try {
+      completed = await xiaSendDroppedFilesToDesktop(_ffi, files,
+          dropAt: dropX != null && dropY != null && dropSessionId != null
+              ? DropAt(dropX, dropY, dropSessionId)
+              : null);
+    } catch (e) {
+      debugPrint('Silent drop failed: $e');
+    }
+    if (!mounted) return;
+    if (completed) {
+      if (_autoCloseSilent) await _closeSilentWindow();
+    } else {
+      await _showSilentWindow();
+    }
+  }
+
+  // The remote found an existing file, so reveal the window where the
+  // overwrite dialog can be shown.
+  void _onSilentConflict() {
+    _autoCloseSilent = false;
+    unawaited(_showSilentWindow());
+  }
+
+  Future<void> _showSilentWindow() async {
+    try {
+      await WindowController.fromWindowId(stateGlobal.windowId).show();
+    } catch (e) {
+      debugPrint('Failed to show the file transfer window: $e');
+    }
+  }
+
+  Future<void> _closeSilentWindow() async {
+    try {
+      // Close the hidden session before the window; tearing the window down
+      // does not run the page's dispose in every engine.
+      await _ffi.close();
+    } catch (e) {
+      debugPrint('Failed to close the file transfer session: $e');
+    }
+    try {
+      final controller = WindowController.fromWindowId(stateGlobal.windowId);
+      await controller.setPreventClose(false);
+      await controller.close();
+    } catch (e) {
+      debugPrint('Failed to close the file transfer window: $e');
+    }
+  }
+
   @override
   void dispose() {
+    _ffi.fileModel.onSilentConflict = null;
     model.close().whenComplete(() {
       _ffi.close();
       _ffi.dialogManager.dismissAll();

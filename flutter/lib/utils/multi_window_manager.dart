@@ -149,8 +149,9 @@ class RustDeskMultiWindowManager {
     String remoteId,
     String msg,
     List<int> windows,
-    bool withScreenRect,
-  ) async {
+    bool withScreenRect, {
+    bool silent = false,
+  }) async {
     final windowController = await DesktopMultiWindow.createWindow(msg);
     if (isWindows) {
       windowController.setInitBackgroundColor(Colors.black);
@@ -171,7 +172,7 @@ class RustDeskMultiWindowManager {
         overrideType: type,
       ));
     }
-    if (isMacOS) {
+    if (isMacOS && !silent) {
       Future.microtask(() => windowController.show());
     }
     registerActiveWindow(windowId);
@@ -304,7 +305,31 @@ class RustDeskMultiWindowManager {
     bool? forceRelay,
     String? connToken,
     List<String>? files,
+    bool silent = false,
+    int? dropX,
+    int? dropY,
+    String? dropSessionId,
   }) async {
+    if (silent) {
+      final params = <String, dynamic>{
+        'type': WindowType.FileTransfer.index,
+        'id': remoteId,
+        'password': password,
+        'forceRelay': forceRelay,
+        'isSharedPassword': isSharedPassword,
+        'connToken': connToken,
+        'loginMethod': loginMethod,
+        'files': files,
+        'silent': true,
+        if (dropX != null) 'dropX': dropX,
+        if (dropY != null) 'dropY': dropY,
+        if (dropSessionId != null) 'dropSessionId': dropSessionId,
+      };
+      final windowId = await newSessionWindow(WindowType.FileTransfer, remoteId,
+          jsonEncode(params), _fileTransferWindows, false,
+          silent: true);
+      return MultiWindowCallResult(windowId, null);
+    }
     return await newSession(
       WindowType.FileTransfer,
       kWindowEventNewFileTransfer,

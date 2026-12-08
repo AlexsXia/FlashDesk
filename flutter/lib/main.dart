@@ -194,6 +194,15 @@ void runMultiWindow(
   Map<String, dynamic> argument,
   String appType,
 ) async {
+  final silent = argument['silent'] == true;
+  if (silent) {
+    // A silent file transfer sends dropped files without ever showing its window.
+    try {
+      await WindowController.fromWindowId(kWindowId!).hide();
+    } catch (e) {
+      debugPrint('Failed to hide the silent file transfer window: $e');
+    }
+  }
   await initEnv(appType);
   final title = getWindowName();
   // set prevent close to true, we handle close event manually
@@ -284,7 +293,9 @@ void runMultiWindow(
       exit(0);
   }
   // show window from hidden status
-  WindowController.fromWindowId(kWindowId!).show();
+  if (!silent) {
+    WindowController.fromWindowId(kWindowId!).show();
+  }
 }
 
 void runConnectionManagerScreen() async {

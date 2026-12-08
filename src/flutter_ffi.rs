@@ -718,6 +718,17 @@ pub fn session_send_chat(session_id: SessionID, text: String) {
     }
 }
 
+pub fn session_drop_files_at_point(
+    session_id: SessionID,
+    x: i32,
+    y: i32,
+    paths: Vec<String>,
+) {
+    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
+        session.drop_files_at_point(x, y, paths);
+    }
+}
+
 // Terminal functions
 pub fn session_open_terminal(session_id: SessionID, terminal_id: i32, rows: u32, cols: u32) {
     if let Some(session) = sessions::get_session_by_session_id(&session_id) {

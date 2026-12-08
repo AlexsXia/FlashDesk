@@ -57,6 +57,15 @@ use crate::{client::Data, client::Interface};
 mod mobile_wheel;
 
 const CHANGE_RESOLUTION_VALID_TIMEOUT_SECS: u64 = 15;
+/// Per-peer explicit choice for the Control/Command swap, stored in
+/// `PeerConfig::ui_flutter`. Absent means "use the platform default".
+const SWAP_CTRL_CMD_OPTION: &str = "swap_ctrl_cmd";
+
+fn is_macos_platform(platform: &str) -> bool {
+    let mut platform = platform.to_lowercase();
+    platform.retain(|c| !c.is_whitespace());
+    platform == "macos"
+}
 
 #[derive(Clone, Default)]
 pub struct Session<T: InvokeUiSession> {
@@ -391,6 +400,14 @@ impl<T: InvokeUiSession> Session<T> {
     }
 
     pub fn toggle_option(&self, name: String) {
+        if name == "allow_swap_key" {
+            let value = !self.get_toggle_option(name);
+            self.lc.write().unwrap().save_ui_flutter(
+                SWAP_CTRL_CMD_OPTION.to_owned(),
+                if value { "Y" } else { "N" }.to_owned(),
+            );
+            return;
+        }
         let msg = self.lc.write().unwrap().toggle_option(name.clone());
         #[cfg(all(target_os = "windows", not(feature = "flutter")))]
         if name == keys::OPTION_ENABLE_FILE_COPY_PASTE {
@@ -414,7 +431,26 @@ impl<T: InvokeUiSession> Session<T> {
     }
 
     pub fn get_toggle_option(&self, name: String) -> bool {
+        if name == "allow_swap_key" {
+            return self.swap_ctrl_cmd();
+        }
         self.lc.read().unwrap().get_toggle_option(&name)
+    }
+
+    /// Effective Control/Command swap of this session.
+    ///
+    /// A non-macOS client controlling a macOS peer gets the swap by default,
+    /// so Control shortcuts map to Command ones (Control+C => Command+C).
+    /// The toolbar toggle stores an explicit override beside the peer.
+    fn swap_ctrl_cmd(&self) -> bool {
+        let peer_is_mac = is_macos_platform(&self.peer_platform());
+        let local_is_mac = is_macos_platform(&whoami::platform().to_string());
+        let lc = self.lc.read().unwrap();
+        match lc.get_ui_flutter(SWAP_CTRL_CMD_OPTION).as_str() {
+            "Y" => true,
+            "N" => false,
+            _ => lc.get_toggle_option("allow_swap_key") || (!local_is_mac && peer_is_mac),
+        }
     }
 
     #[cfg(not(feature = "flutter"))]
@@ -732,7 +768,9 @@ impl<T: InvokeUiSession> Session<T> {
                 .collect();
 
             let code = msg.chr();
-            if code != 0 {
+            // Legacy mode puts characters in `chr`, not platform key codes;
+            // treating them as key codes would turn '7' (55) into ';' (59).
+            if code != 0 && msg.mode.enum_value_or(KeyboardMode::Legacy) != KeyboardMode::Legacy {
                 let mut peer = self.peer_platform().to_lowercase();
                 peer.retain(|c| !c.is_whitespace());
 
@@ -781,9 +819,56 @@ impl<T: InvokeUiSession> Session<T> {
 
         let mut msg = evt.clone();
         self.swap_modifier_key(&mut msg);
+        if let Some(events) = self.mac_input_source_chord(&msg) {
+            for event in events {
+                self.send_key_event_raw(event);
+            }
+            return;
+        }
+        self.send_key_event_raw(msg);
+    }
+
+    fn send_key_event_raw(&self, msg: KeyEvent) {
         let mut msg_out = Message::new();
         msg_out.set_key_event(msg);
         self.send(Data::Message(msg_out));
+    }
+
+    /// macOS switches its input source with Control+Space. Once the swap is
+    /// on, a client Control+Space arrives there as Command+Space, which opens
+    /// Spotlight instead. Release Command, send the native chord, then press
+    /// Command again: the client's Control key is still held, and its release
+    /// will end as the matching Command release.
+    fn mac_input_source_chord(&self, msg: &KeyEvent) -> Option<Vec<KeyEvent>> {
+        if !msg.down
+            || msg.chr() == 0
+            || rdev::macos_key_from_code(msg.chr() as _) != rdev::Key::Space
+            || !is_macos_platform(&self.peer_platform())
+            || !self.get_toggle_option("allow_swap_key".to_owned())
+        {
+            return None;
+        }
+        let (alt, ctrl, shift, command) =
+            keyboard::client::get_modifiers_state(false, false, false, false);
+        if !ctrl || alt || shift || command {
+            return None;
+        }
+        let command = rdev::macos_keycode_from_key(rdev::Key::MetaLeft)? as u32;
+        let control = rdev::macos_keycode_from_key(rdev::Key::ControlLeft)? as u32;
+        let raw = |code: u32, down: bool| {
+            let mut event = KeyEvent::new();
+            event.mode = msg.mode.clone();
+            event.down = down;
+            event.set_chr(code);
+            event
+        };
+        Some(vec![
+            raw(command, false),
+            raw(control, true),
+            msg.clone(),
+            raw(control, false),
+            raw(command, true),
+        ])
     }
 
     pub fn send_chat(&self, text: String) {

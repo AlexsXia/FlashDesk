@@ -284,6 +284,9 @@ fn main() -> Result<(), String> {
         i += 1;
     }
     let click_setup = args.is_empty() && arg_exe.to_lowercase().ends_with("install.exe");
+    // The in-app updater runs this packer from its temp directory and only
+    // wants the payload extracted and launched, not this flag forwarded.
+    let update_relaunch = args.iter().any(|arg| arg == "--flashdesk-update");
     #[cfg(windows)]
     let quick_support = args.is_empty() && win::is_quick_support_exe(&arg_exe);
     #[cfg(not(windows))]
@@ -309,6 +312,8 @@ fn main() -> Result<(), String> {
             args = vec!["--install".to_owned()];
         } else if quick_support {
             args = vec!["--quick_support".to_owned()];
+        } else if update_relaunch {
+            args.retain(|arg| arg != "--flashdesk-update");
         }
         execute(exe, args, ui);
     }

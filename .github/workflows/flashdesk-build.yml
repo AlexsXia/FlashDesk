@@ -46,7 +46,7 @@ env:
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   VCPKG_CMAKE_VERSION: "4.3.0"
   ARMV7_VCPKG_COMMIT_ID: "6f29f12e82a8293156836ad81cc9bf5af41fe836" # 2025.01.13, got "/opt/artifacts/vcpkg/vcpkg: No such file or directory" with latest version
-  VERSION: "1.0.6"
+  VERSION: "1.0.7"
   NDK_VERSION: "r28c"
   #signing keys env variable checks
   ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
@@ -996,11 +996,15 @@ jobs:
           printf '%s\n' "$FLASHDESK_UPDATE_KEY" > "$key"
           chmod 600 "$key"
           exe="release-assets/flashdesk-${VERSION}-x86_64.exe"
+          msi="release-assets/flashdesk-${VERSION}-x86_64.msi"
           test -f "$exe"
+          test -f "$msi"
           ./scripts/publish_update.py \
             --archive "$exe" \
+            --msi "$msi" \
             --target windows-amd64 \
             --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/flashdesk-${VERSION}-x86_64.exe" \
+            --msi-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/flashdesk-${VERSION}-x86_64.msi" \
             --version "$VERSION" \
             --notes "FlashDesk ${VERSION}" \
             --key "$key" \
@@ -1045,7 +1049,7 @@ jobs:
           FlashDesk ${VERSION}, built from ${COMMIT}.
 
           - Windows: flashdesk-${VERSION}-x86_64.exe (portable exe) and .msi installer
-          - Windows in-app update: update-windows-amd64.json (opens the portable exe download)
+          - Windows in-app update: update-windows-amd64.json (installs the portable exe or MSI in place)
           - macOS: flashdesk-${VERSION}-<arch>.dmg (not notarized; right-click Open on first launch)
           - macOS in-app update: flashdesk-${VERSION}-darwin-arm64.zip and update-darwin-arm64.json
           - Android: flashdesk-${VERSION}-<arch>.apk

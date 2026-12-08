@@ -8,7 +8,9 @@ Produces the two files `src/flashdesk_update.rs` expects next to a release:
 
 The manifest holds the zip's URL, size, and an Ed25519 signature over its
 SHA-256 digest. The app verifies that signature with the public key compiled
-into `src/flashdesk_update.rs` before it installs anything.
+into `src/flashdesk_update.rs` before it installs anything. For Windows, pass
+the MSI with `--msi` so MSI installs update through Windows Installer instead
+of the portable packer; it is signed and recorded in the same manifest.
 
 Example:
 
@@ -118,6 +120,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--app", help="built FlashDesk.app (macOS)")
     parser.add_argument("--archive", help="prebuilt archive to publish, such as a Windows installer; requires --target and --url")
+    parser.add_argument("--msi", help="Windows MSI for per-machine installs; requires --archive")
+    parser.add_argument("--msi-url", help="MSI URL; defaults to the GitHub release asset")
     parser.add_argument("--version", required=True, help="release version, e.g. 1.0.1")
     parser.add_argument("--notes", default="", help="release notes shown in the app")
     parser.add_argument("--target", help="manifest target, default from lipo (darwin-arm64 / darwin-amd64)")
@@ -174,6 +178,22 @@ def main():
     else:
         url = f"https://github.com/{REPO}/releases/download/v{version}/{os.path.basename(package_path)}"
 
+    msi = None
+    if args.msi:
+        if not args.archive:
+            raise SystemExit("--msi requires --archive")
+        msi_path = os.path.abspath(args.msi)
+        if not os.path.isfile(msi_path):
+            raise SystemExit(f"not an MSI: {msi_path}")
+        msi_signature, msi_digest = signature_for(msi_path, key)
+        msi_url = args.msi_url
+        if not msi_url:
+            if args.base_url:
+                msi_url = args.base_url.rstrip("/") + "/" + os.path.basename(msi_path)
+            else:
+                msi_url = f"https://github.com/{REPO}/releases/download/v{version}/{os.path.basename(msi_path)}"
+        msi = (msi_path, msi_url, msi_signature, msi_digest)
+
     manifest = {
         "version": version,
         "notes": args.notes,
@@ -182,6 +202,11 @@ def main():
         "size": os.path.getsize(package_path),
         "signature": signature,
     }
+    if msi is not None:
+        msi_path, msi_url, msi_signature, _ = msi
+        manifest["msi_url"] = msi_url
+        manifest["msi_size"] = os.path.getsize(msi_path)
+        manifest["msi_signature"] = msi_signature
     manifest_name = f"update-{target}.json"
     manifest_path = os.path.join(args.out, manifest_name)
     with open(manifest_path, "w", encoding="utf-8") as handle:
@@ -192,6 +217,11 @@ def main():
     print(f"sha256    {digest}")
     print(f"manifest  {manifest_path}")
     print(f"url       {url}")
+    if msi is not None:
+        msi_path, msi_url, _, msi_digest = msi
+        print(f"msi       {msi_path}  ({manifest['msi_size']} bytes)")
+        print(f"msi sha256 {msi_digest}")
+        print(f"msi url   {msi_url}")
     print()
     print("Next steps:")
     print(f"  GitHub: create a release tagged v{version} and attach both files.")

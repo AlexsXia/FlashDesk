@@ -1,8 +1,8 @@
 //! In-app updates for the FlashDesk custom client.
 //!
 //! The app checks a per-target manifest (`update-<target>.json`), verifies the
-//! archive it names against the Ed25519 key compiled into the app, and — on
-//! macOS — installs it in place of the running bundle after the app exits.
+//! archive it names against the Ed25519 key compiled into the app, and on
+//! macOS and Windows installs it in place of the running app after it exits.
 
 use hbb_common::{
     anyhow::Context,
@@ -33,7 +33,7 @@ use base::config::keys;
 
 /// Release version of this build, compared with the manifest's version.
 /// Keep in sync with `VERSION` in `.github/workflows/flashdesk-build.yml`.
-pub const RELEASE_VERSION: &str = "1.0.6";
+pub const RELEASE_VERSION: &str = "1.0.7";
 
 const UPDATE_PUBLIC_KEY: [u8; 32] = [
     243, 10, 36, 83, 64, 217, 147, 143, 19, 223, 140, 94, 38, 88, 233, 218, 251, 102, 216, 0, 116,
@@ -63,6 +63,74 @@ pub struct UpdateManifest {
     pub size: u64,
     /// Base64 Ed25519 signature of the archive's SHA-256 digest.
     pub signature: String,
+    /// Windows MSI for per-machine installs. Optional so manifests published
+    /// before MSI support keep working for portable installs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub msi_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub msi_size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub msi_signature: Option<String>,
+}
+
+struct UpdateArchive<'a> {
+    url: &'a str,
+    size: u64,
+    signature: &'a str,
+    msi: bool,
+}
+
+fn validate_archive(url: &str, size: u64, signature: &str) -> ResultType<()> {
+    ensure_allowed_url(url)?;
+    if size == 0 || size > ARCHIVE_SIZE_LIMIT {
+        bail!("invalid update archive size {size}");
+    }
+    if signature.trim().is_empty() {
+        bail!("the update archive has no signature");
+    }
+    Ok(())
+}
+
+/// The artifact this installation can use: the MSI on a Windows MSI install,
+/// otherwise the manifest's primary archive.
+fn selected_archive(manifest: &UpdateManifest) -> ResultType<UpdateArchive<'_>> {
+    #[cfg(target_os = "windows")]
+    {
+        if windows_update_is_msi() {
+            let (Some(url), Some(size), Some(signature)) = (
+                manifest.msi_url.as_deref(),
+                manifest.msi_size,
+                manifest.msi_signature.as_deref(),
+            ) else {
+                bail!("this update does not include a Windows MSI installer");
+            };
+            validate_archive(url, size, signature)?;
+            return Ok(UpdateArchive {
+                url,
+                size,
+                signature,
+                msi: true,
+            });
+        }
+    }
+    validate_archive(&manifest.url, manifest.size, &manifest.signature)?;
+    Ok(UpdateArchive {
+        url: &manifest.url,
+        size: manifest.size,
+        signature: &manifest.signature,
+        msi: false,
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn windows_update_is_msi() -> bool {
+    match crate::platform::is_msi_installed() {
+        Ok(is_msi) => is_msi && crate::platform::is_cur_exe_the_installed(),
+        Err(err) => {
+            log::debug!("[flashdesk-update] no MSI install state: {err}");
+            false
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -178,15 +246,15 @@ pub fn download() {
         return;
     };
     std::thread::spawn(move || match download_impl(&manifest, generation) {
-        Ok(path) => {
+        Ok((path, total)) => {
             if !current(generation) {
                 return;
             }
             let mut state = STATE.lock().unwrap();
             state.phase = "ready";
             state.archive = Some(path);
-            state.downloaded = manifest.size;
-            state.total = manifest.size;
+            state.downloaded = total;
+            state.total = total;
             state.busy = false;
             publish(&state);
         }
@@ -230,20 +298,23 @@ pub fn install() {
         set_error("dev_build", "Development builds cannot update themselves.");
         return;
     }
-    let bundle = match current_app_bundle() {
-        Ok(bundle) => bundle,
-        Err(err) => {
-            set_error("not_app_bundle", &format!("{err:#}"));
+    #[cfg(target_os = "macos")]
+    {
+        let bundle = match current_app_bundle() {
+            Ok(bundle) => bundle,
+            Err(err) => {
+                set_error("not_app_bundle", &format!("{err:#}"));
+                return;
+            }
+        };
+        if let Err(err) = bundle
+            .parent()
+            .ok_or_else(|| hbb_common::anyhow::anyhow!("invalid app path"))
+            .and_then(ensure_writable)
+        {
+            set_error("not_writable", &format!("{err:#}"));
             return;
         }
-    };
-    if let Err(err) = bundle
-        .parent()
-        .ok_or_else(|| hbb_common::anyhow::anyhow!("invalid app path"))
-        .and_then(ensure_writable)
-    {
-        set_error("not_writable", &format!("{err:#}"));
-        return;
     }
     let Some(generation) = begin("installing") else {
         return;
@@ -354,24 +425,19 @@ fn check_impl() -> ResultType<Option<UpdateManifest>> {
     if manifest.version.trim().is_empty() {
         bail!("the update manifest has no version");
     }
-    ensure_allowed_url(&manifest.url)?;
-    if manifest.size == 0 || manifest.size > ARCHIVE_SIZE_LIMIT {
-        bail!("invalid update archive size {}", manifest.size);
-    }
-    if manifest.signature.trim().is_empty() {
-        bail!("the update manifest has no signature");
-    }
     if is_newer(&manifest.version, RELEASE_VERSION) {
+        selected_archive(&manifest)?;
         Ok(Some(manifest))
     } else {
         Ok(None)
     }
 }
 
-fn download_impl(manifest: &UpdateManifest, generation: u64) -> ResultType<PathBuf> {
-    let path = archive_path(manifest);
-    let client = http_client(&manifest.url)?;
-    let mut response = client.get(&manifest.url).timeout(DOWNLOAD_TIMEOUT).send()?;
+fn download_impl(manifest: &UpdateManifest, generation: u64) -> ResultType<(PathBuf, u64)> {
+    let artifact = selected_archive(manifest)?;
+    let path = archive_path(manifest, artifact.msi);
+    let client = http_client(artifact.url)?;
+    let mut response = client.get(artifact.url).timeout(DOWNLOAD_TIMEOUT).send()?;
     if !response.status().is_success() {
         bail!("downloading the update failed: {}", response.status());
     }
@@ -391,7 +457,7 @@ fn download_impl(manifest: &UpdateManifest, generation: u64) -> ResultType<PathB
             break;
         }
         downloaded += n as u64;
-        if downloaded > manifest.size {
+        if downloaded > artifact.size {
             drop(file);
             let _ = fs::remove_file(&path);
             bail!("the update archive is larger than its manifest says");
@@ -400,25 +466,25 @@ fn download_impl(manifest: &UpdateManifest, generation: u64) -> ResultType<PathB
         file.write_all(&buffer[..n])?;
         if last_publish.elapsed() >= PROGRESS_INTERVAL {
             last_publish = Instant::now();
-            set_progress(generation, downloaded, manifest.size);
+            set_progress(generation, downloaded, artifact.size);
         }
     }
     file.sync_all()?;
     drop(file);
-    if downloaded != manifest.size {
+    if downloaded != artifact.size {
         let _ = fs::remove_file(&path);
         bail!(
             "downloaded {downloaded} bytes, the manifest says {}",
-            manifest.size
+            artifact.size
         );
     }
     let digest = hasher.finalize();
-    if let Err(err) = verify_signature(&digest, &manifest.signature) {
+    if let Err(err) = verify_signature(&digest, artifact.signature) {
         let _ = fs::remove_file(&path);
         return Err(err);
     }
-    set_progress(generation, downloaded, manifest.size);
-    Ok(path)
+    set_progress(generation, downloaded, artifact.size);
+    Ok((path, artifact.size))
 }
 
 /// The manifest URL of this target: the `update-manifest-url` local option
@@ -511,7 +577,7 @@ fn http_get_bytes(url: &str, limit: u64, timeout: Duration) -> ResultType<Vec<u8
     Ok(bytes)
 }
 
-fn archive_path(manifest: &UpdateManifest) -> PathBuf {
+fn archive_path(manifest: &UpdateManifest, msi: bool) -> PathBuf {
     let version: String = manifest
         .version
         .chars()
@@ -524,7 +590,14 @@ fn archive_path(manifest: &UpdateManifest) -> PathBuf {
         })
         .collect();
     let target = current_target().unwrap_or("unknown");
-    std::env::temp_dir().join(format!("FlashDesk-update-{version}-{target}.zip"))
+    let extension = if msi {
+        "msi"
+    } else if cfg!(target_os = "windows") {
+        "exe"
+    } else {
+        "zip"
+    };
+    std::env::temp_dir().join(format!("FlashDesk-update-{version}-{target}.{extension}"))
 }
 
 fn verify_signature(digest: &[u8], signature: &str) -> ResultType<()> {
@@ -555,7 +628,7 @@ fn init_sodiumoxide() -> ResultType<()> {
 }
 
 fn install_capable() -> bool {
-    cfg!(target_os = "macos")
+    cfg!(any(target_os = "macos", target_os = "windows"))
 }
 
 #[cfg(target_os = "macos")]
@@ -647,12 +720,37 @@ fn read_bundle_id(app: &Path) -> ResultType<String> {
 fn spawn_installer(bundle: &Path, new_app: &Path, work: &Path) -> ResultType<()> {
     const SCRIPT: &str = r#"pid=$1 target=$2 new=$3 work=$4
 trap '' HUP
+cd /
+if [ -n "$HOME" ] && mkdir -p "$HOME/Library/Logs/FlashDesk" 2>/dev/null \
+    && : >>"$HOME/Library/Logs/FlashDesk/update.log" 2>/dev/null; then
+    exec >>"$HOME/Library/Logs/FlashDesk/update.log" 2>&1
+fi
+echo "$(date '+%Y-%m-%d %H:%M:%S') waiting for pid $pid"
 while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+echo "$(date '+%Y-%m-%d %H:%M:%S') swapping $target"
 if mv "$target" "$work/old"; then
-    mv "$new" "$target" || mv "$work/old" "$target"
+    if ! mv "$new" "$target"; then
+        mv "$work/old" "$target"
+        echo "$(date '+%Y-%m-%d %H:%M:%S') failed to move the new bundle into place"
+    fi
+else
+    echo "$(date '+%Y-%m-%d %H:%M:%S') failed to move the old bundle aside"
 fi
 rm -rf "$work"
-open "$target"
+# LaunchServices may still see the old instance right after the swap, which
+# makes a plain open a no-op; force a fresh instance once that process is gone.
+sleep 1
+i=0
+while [ "$i" -lt 10 ]; do
+    if open -n "$target"; then
+        echo "$(date '+%Y-%m-%d %H:%M:%S') reopened $target"
+        exit 0
+    fi
+    i=$((i + 1))
+    sleep 1
+done
+echo "$(date '+%Y-%m-%d %H:%M:%S') failed to reopen $target"
+exit 1
 "#;
     std::process::Command::new("/bin/sh")
         .arg("-c")
@@ -669,11 +767,120 @@ open "$target"
     Ok(())
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Waits for this process to exit, installs the update, and relaunches the app.
+#[cfg(target_os = "windows")]
+const WINDOWS_INSTALL_SCRIPT: &str = r#"$ErrorActionPreference = 'SilentlyContinue'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$logDir = Join-Path $env:LOCALAPPDATA 'FlashDesk'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$log = Join-Path $logDir 'update.log'
+function Write-UpdateLog($message) {
+    Add-Content -LiteralPath $log -Encoding UTF8 -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message)
+}
+$pidValue = [int]$env:FLASHDESK_UPDATE_PID
+$kind = $env:FLASHDESK_UPDATE_KIND
+Write-UpdateLog "helper started; waiting for pid $pidValue ($kind)"
+$deadline = (Get-Date).AddMinutes(2)
+while ((Get-Date) -lt $deadline) {
+    if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 200
+}
+if (Get-Process -Id $pidValue -ErrorAction SilentlyContinue) {
+    Write-UpdateLog 'the app did not exit; keeping the current version'
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    exit 1
+}
+if ($kind -eq 'msi') {
+    $msi = Join-Path $root 'update.msi'
+    try {
+        $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', ('"' + $msi + '"'), '/qn', 'LAUNCH_TRAY_APP=N', 'REBOOT=ReallySuppress', '/norestart') -Verb RunAs -Wait -PassThru -ErrorAction Stop
+        Write-UpdateLog "msiexec exited with $($p.ExitCode)"
+        $ok = @(0, 1641, 3010) -contains $p.ExitCode
+    } catch {
+        Write-UpdateLog "msiexec failed: $($_.Exception.Message)"
+        $ok = $false
+    }
+    Start-Process -FilePath $env:FLASHDESK_UPDATE_APP
+    Write-UpdateLog $(if ($ok) { 'update installed; reopened the app' } else { 'update failed; reopened the current version' })
+} else {
+    $p = Start-Process -FilePath (Join-Path $root 'update.exe') -ArgumentList '--flashdesk-update' -PassThru -Wait
+    Write-UpdateLog "portable installer exited with $($p.ExitCode)"
+    $appName = [System.IO.Path]::GetFileNameWithoutExtension($env:FLASHDESK_UPDATE_APP)
+    if ($p.ExitCode -ne 0 -or -not (Get-Process -Name $appName -ErrorAction SilentlyContinue)) {
+        Start-Process -FilePath $env:FLASHDESK_UPDATE_APP
+        Write-UpdateLog 'the new app did not start; reopened the current version'
+    }
+}
+Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+"#;
+
+#[cfg(target_os = "windows")]
+fn install_impl(archive: &Path) -> ResultType<()> {
+    use std::{os::windows::process::CommandExt, process::Stdio};
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+
+    let msi = archive.extension().and_then(|ext| ext.to_str()) == Some("msi");
+    if msi != windows_update_is_msi() {
+        bail!("the downloaded update does not match this installation");
+    }
+    let app = std::env::current_exe()?;
+    let work = std::env::temp_dir().join(format!("FlashDesk-update-{}", unique_suffix()));
+    fs::create_dir(&work)?;
+    let installer = work.join(if msi { "update.msi" } else { "update.exe" });
+    let moved = fs::rename(archive, &installer).is_ok();
+    if !moved {
+        if let Err(err) = fs::copy(archive, &installer) {
+            let _ = fs::remove_dir_all(&work);
+            return Err(err.into());
+        }
+    }
+    let script = work.join("update.ps1");
+    let powershell = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .map(|root| root.join("System32/WindowsPowerShell/v1.0/powershell.exe"))
+        .unwrap_or_else(|| PathBuf::from("powershell.exe"));
+    let result = fs::write(&script, WINDOWS_INSTALL_SCRIPT).and_then(|_| {
+        std::process::Command::new(powershell)
+            .args([
+                "-NoProfile",
+                "-WindowStyle",
+                "Hidden",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+            ])
+            .arg(&script)
+            .env("FLASHDESK_UPDATE_PID", std::process::id().to_string())
+            .env("FLASHDESK_UPDATE_APP", &app)
+            .env("FLASHDESK_UPDATE_KIND", if msi { "msi" } else { "exe" })
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .spawn()
+            .map(|_| ())
+    });
+    if let Err(err) = result {
+        if moved {
+            let _ = fs::rename(&installer, archive);
+        }
+        let _ = fs::remove_dir_all(&work);
+        return Err(err.into());
+    }
+    log::info!(
+        "[flashdesk-update] started the Windows {} installer for {}",
+        if msi { "MSI" } else { "portable" },
+        app.display()
+    );
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn install_impl(_archive: &Path) -> ResultType<()> {
     bail!("automatic install is not supported on this platform yet")
 }
 
+#[cfg(target_os = "macos")]
 fn current_app_bundle() -> ResultType<PathBuf> {
     let exe = std::env::current_exe()?;
     let exe = fs::canonicalize(&exe).unwrap_or(exe);
@@ -689,6 +896,7 @@ fn current_app_bundle() -> ResultType<PathBuf> {
     Ok(bundle.to_path_buf())
 }
 
+#[cfg(target_os = "macos")]
 fn ensure_writable(dir: &Path) -> ResultType<()> {
     let probe = dir.join(format!(".FlashDesk-write-probe-{}", unique_suffix()));
     fs::create_dir(&probe)
@@ -740,6 +948,18 @@ mod tests {
             br#"{"version":"1.0.1","size":3,"signature":"AA=="}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn manifest_accepts_the_optional_msi_artifact() {
+        let json = br#"{"version":"1.0.1","url":"https://example.com/a.exe","size":3,"signature":"AA==","msi_url":"https://example.com/a.msi","msi_size":4,"msi_signature":"BB=="}"#;
+        let manifest: UpdateManifest = serde_json::from_slice(json).unwrap();
+        assert_eq!(
+            manifest.msi_url.as_deref(),
+            Some("https://example.com/a.msi")
+        );
+        assert_eq!(manifest.msi_size, Some(4));
+        assert_eq!(manifest.msi_signature.as_deref(), Some("BB=="));
     }
 
     #[test]

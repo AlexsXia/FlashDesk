@@ -15,16 +15,23 @@ signing key.
    computed. The download must match the manifest's `size`, and the manifest's
    Ed25519 signature must verify over the digest with the public key compiled
    into the app.
-4. On macOS, **Install and restart** unpacks the zip with `ditto`, verifies the
-   extracted bundle with `codesign --verify --deep --strict`, checks its
-   `CFBundleIdentifier` matches the running app, then stages a detached shell
-   script and reports `installed`.
-5. The UI quits the app. The script waits for the process to exit, moves the
-   old bundle aside, moves the new one into place, removes the work directory,
-   and reopens the app.
+4. **Install and restart** stages the update and reports `installed`:
+   - On macOS the zip is unpacked with `ditto`, the extracted bundle is checked
+     with `codesign --verify --deep --strict`, and its `CFBundleIdentifier` must
+     match the running app.
+   - On Windows the archive is placed in a temp helper directory. An MSI
+     install (detected through the installer registry) uses the manifest's
+     MSI; a portable install uses the self-extracting exe.
+5. The UI quits the app. A detached helper waits for the process to exit, then
+   installs and reopens the app:
+   - macOS moves the old bundle aside, moves the new one into place, and opens
+     it with `open -n` after a short delay.
+   - Windows runs the portable packer with `--flashdesk-update` (which
+     extracts and launches the app), or runs the MSI through `msiexec` and then
+     starts the installed app. The MSI path asks for administrator permission.
 
-Other platforms can check and download; installing in-app is macOS-only for
-now. `install_capable` and the `install_impl` stub are the extension points.
+Linux can check and download but not install in-app; `install_capable` and
+`install_impl` are the extension points.
 
 ## Manifest
 
@@ -35,9 +42,16 @@ now. `install_capable` and the `install_impl` stub are the extension points.
   "date": "2026-12-04T00:00:00Z",
   "url": "https://github.com/AlexsXia/FlashDesk/releases/download/v1.0.1/flashdesk-1.0.1-darwin-arm64.zip",
   "size": 12345678,
-  "signature": "<base64 Ed25519 signature of SHA-256(zip)>"
+  "signature": "<base64 Ed25519 signature of SHA-256(zip)>",
+  "msi_url": "https://github.com/AlexsXia/FlashDesk/releases/download/v1.0.1/flashdesk-1.0.1-x86_64.msi",
+  "msi_size": 12345678,
+  "msi_signature": "<base64 Ed25519 signature of SHA-256(msi)>"
 }
 ```
+
+The `msi_*` fields are optional and used only by Windows MSI installs; a
+manifest without them still updates portable installs. Manifests published
+before these fields existed parse unchanged.
 
 Targets: `darwin-arm64`, `darwin-amd64`, and placeholders for
 `windows-amd64` / `windows-arm64` / `linux-amd64` / `linux-arm64`.
@@ -59,9 +73,8 @@ Bump `RELEASE_VERSION` in `src/flashdesk_update.rs` together with `VERSION` in
 packages `flashdesk-<version>-darwin-arm64.zip`, signs
 `update-darwin-arm64.json`, and attaches both to the `v<version>` GitHub
 release together with the installers and `SHA256SUMS`. The release job also
-signs `update-windows-amd64.json` over `flashdesk-<version>-x86_64.exe`; on
-Windows the update dialog only offers the download link, since in-app
-installation is macOS-only. The default source is
+signs `update-windows-amd64.json` over `flashdesk-<version>-x86_64.exe`, and
+includes the MSI for MSI installs. The default source is
 `https://github.com/AlexsXia/FlashDesk/releases/latest/download/update-{target}.json`,
 so the newest non-prerelease release must carry the manifest.
 
@@ -76,7 +89,8 @@ To package a build by hand (local testing, or when the secret is unavailable):
 This writes `flashdesk-1.0.1-darwin-<arch>.zip` and `update-darwin-<arch>.json`
 and signs the zip. For an archive that is not a macOS app (for example the
 Windows exe), pass `--archive <file> --target windows-amd64 --url <release URL>`
-instead of `--app`. It needs an `openssl` on `PATH` that supports Ed25519
+instead of `--app`, and add `--msi <file> [--msi-url <release URL>]` so MSI
+installs can update too. It needs an `openssl` on `PATH` that supports Ed25519
 `-rawin` (Homebrew's OpenSSL does; macOS's `/usr/bin/openssl` LibreSSL does
 not). `--force` is needed when publishing the version already recorded in
 `RELEASE_VERSION`.
@@ -120,10 +134,17 @@ the next check.
 
 ## Known limits
 
-- Automatic install is macOS-only.
+- Automatic install is available on macOS and Windows; Linux can only download.
+- A Windows MSI install needs the manifest's `msi_*` fields. A self-hosted
+  manifest without them reports that the update has no MSI instead of
+  installing the portable exe over a per-machine install.
+- The Windows MSI install is per-machine, so `msiexec` asks for administrator
+  permission after the app exits. A portable install needs no elevation.
 - A copy run from a read-only location (e.g. a mounted DMG) reports
   `not_writable` instead of installing.
 - The About/version display still shows the protocol version (`1.5.3`);
   `RELEASE_VERSION` is what the updater compares.
 - Replacing an ad-hoc signed bundle changes its code signature, so macOS may
   ask for Screen Recording / Accessibility permissions again after an update.
+- The update helper logs failures to `~/Library/Logs/FlashDesk/update.log` on
+  macOS and `%LOCALAPPDATA%\FlashDesk\update.log` on Windows.

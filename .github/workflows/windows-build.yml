@@ -203,7 +203,7 @@ jobs:
           python preprocess.py --arp -d ../../rustdesk
           nuget restore msi.sln
           msbuild msi.sln -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
-          $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
+          $msi = Get-ChildItem ./Package/bin/*/Release/zh-cn/Package.msi | Select-Object -First 1
           mv $msi.FullName ../../SignOutput/flashdesk-${{ env.VERSION }}-x86_64.msi
           sha256sum ../../SignOutput/flashdesk-*.msi
 

@@ -2315,7 +2315,9 @@ class InputModel {
       rect,
       kMouseEventTypeDefault,
     );
-    return point == null ? null : Offset(point.x, point.y);
+    return point == null
+        ? null
+        : Offset(point.x.toDouble(), point.y.toDouble());
   }
 
   bool _isInCurrentWindow(double x, double y) {

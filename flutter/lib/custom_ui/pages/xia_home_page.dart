@@ -2191,7 +2191,15 @@ class _XiaHomePageState extends State<XiaHomePage> {
   void _copyAssist() {
     final id = gFFI.serverModel.serverId.text;
     final password = gFFI.serverModel.serverPasswd.text;
-    Clipboard.setData(ClipboardData(text: '$id $password'));
+    final appName = bind.mainGetAppNameSync();
+    const downloadUrl = 'https://github.com/AlexsXia/FlashDesk/releases';
+    final text = [
+      translate('Use {$appName} to remotely assist me'),
+      translate('Device ID: {$id}'),
+      translate('Verification code: {$password}'),
+      '$appName ${translate('download address: {$downloadUrl}')}',
+    ].join('\n');
+    Clipboard.setData(ClipboardData(text: text));
     xiaToast(translate('Copied'));
   }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import 'xia_autostart.dart';
 import 'xia_server_options.dart';
 import 'xia_settings_style.dart';
 import 'xia_update_dialog.dart';
+import 'widgets/xia_feedback.dart';
 
 /// Xia 远程风格的设置弹框：顶部图标标签栏，常规 / 安全 / 键盘 / 网络 / 显示，
 /// 设置项复用桌面端设置内容，并以 Xia 卡片与开关的样式呈现。
@@ -292,6 +294,17 @@ class _XiaSettingsDialogState extends State<_XiaSettingsDialog> {
           const Padding(
             padding: EdgeInsets.fromLTRB(22, 10, 22, 4),
             child: _XiaAutostartCard(),
+          ),
+          Expanded(child: _stockPane(tab, top: 0)),
+        ],
+      );
+    }
+    if (tab == SettingsTabKey.general && isWindows && bind.mainIsInstalled()) {
+      return Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(22, 10, 22, 4),
+            child: _XiaUninstallCard(),
           ),
           Expanded(child: _stockPane(tab, top: 0)),
         ],
@@ -807,6 +820,73 @@ class _XiaAutostartCardState extends State<_XiaAutostartCard> {
           label: translate('Start on boot'),
           value: _enabled,
           onChanged: _toggle,
+        ),
+      ],
+    );
+  }
+}
+
+class _XiaUninstallCard extends StatelessWidget {
+  const _XiaUninstallCard();
+
+  Future<void> _uninstall(BuildContext context) async {
+    final appName = bind.mainGetAppNameSync();
+    final confirmed = await showXiaConfirm(
+      context,
+      title: '${translate('Uninstall')} $appName',
+      message: translate(
+          'The app will close and be removed, including its service and startup entry.'),
+      confirmText: translate('Uninstall'),
+      danger: true,
+    );
+    if (!confirmed || !context.mounted) return;
+    try {
+      await Process.start(
+        Platform.resolvedExecutable,
+        ['--uninstall'],
+        mode: ProcessStartMode.detached,
+      );
+    } catch (e) {
+      debugPrint('Failed to start uninstaller: $e');
+      if (context.mounted) xiaToast(translate('Failed to uninstall'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    XiaColors.apply(context);
+    final appName = bind.mainGetAppNameSync();
+    return _XiaCardBox(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${translate('Uninstall')} $appName',
+                      style: TextStyle(
+                          fontSize: 13, color: XiaColors.textPrimary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      translate('Remove the app, its service and startup entry'),
+                      style: TextStyle(
+                          fontSize: 12, color: XiaColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              _XiaGrayButton(
+                label: translate('Uninstall'),
+                onTap: () => unawaited(_uninstall(context)),
+              ),
+            ],
+          ),
         ),
       ],
     );

@@ -1194,5 +1194,13 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("This app is not installed as an app bundle", ""),
         ("This platform cannot install updates in the app yet", ""),
         ("Leave empty to use the default update source", ""),
+        ("Use {} to remotely assist me", ""),
+        ("Device ID: {}", ""),
+        ("Verification code: {}", ""),
+        ("download address: {}", ""),
+        ("Remove the app, its service and startup entry", ""),
+        ("The app will close and be removed, including its service and startup entry.", ""),
+        ("Uninstall", ""),
+        ("Failed to uninstall", ""),
     ].iter().cloned().collect();
 }

@@ -7,6 +7,7 @@ import 'package:flutter_hbb/models/model.dart';
 import 'package:get/get.dart';
 
 import '../design/xia_tokens.dart';
+import 'xia_display_switcher.dart';
 import 'xia_session_menu.dart';
 
 /// Session chrome for Xia mode: a small pill that expands into a status strip
@@ -165,6 +166,14 @@ class _XiaSessionCapsuleState extends State<XiaSessionCapsule> {
               style: const TextStyle(fontSize: 11.5),
             ),
           ),
+          if (_ffi.ffiModel.pi.displays.length > 1) ...[
+            const SizedBox(width: 8),
+            XiaDisplaySwitcher(
+              id: widget.page.id,
+              ffi: _ffi,
+              compact: true,
+            ),
+          ],
           Container(
             width: 1,
             height: 16,

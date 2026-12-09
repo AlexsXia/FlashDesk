@@ -15,6 +15,7 @@ import 'package:get/get.dart';
 
 import '../design/xia_tokens.dart';
 import '../xia_wallpaper.dart';
+import '../widgets/xia_display_switcher.dart';
 import '../widgets/xia_exit_confirm.dart';
 import '../widgets/xia_platform_icon.dart';
 import '../widgets/xia_quality_pill.dart';
@@ -136,7 +137,9 @@ class _XiaRemoteTabBarState extends State<XiaRemoteTabBar> {
                       ),
                     if (multi && ready != null)
                       XiaQualityPill(ffi: ready.ffi, light: true),
-                    if (ready != null && constraints.maxWidth >= 800)
+                    if (ready != null &&
+                        (ready.ffi.ffiModel.pi.displays.length > 1 ||
+                            constraints.maxWidth >= 800))
                       _displayChip(ready),
                     if (ready != null) _elapsedChip(),
                   ],
@@ -183,63 +186,44 @@ class _XiaRemoteTabBarState extends State<XiaRemoteTabBar> {
     final resolution = display == null || display.width <= 0
         ? ''
         : ' · ${display.width}×${display.height}';
-    return '${translate('Display {${index + 1}}')}$resolution';
-  }
-
-  void _switchNextDisplay(RemotePage page) {
-    final ffi = page.ffi;
-    final pi = ffi.ffiModel.pi;
-    if (pi.displays.length < 2 || pi.currentDisplay < 0) {
-      return;
-    }
-    final next = (pi.currentDisplay + 1) % pi.displays.length;
-    openMonitorInTheSameTab(next, ffi, pi);
+    return '${translate('Display')} ${index + 1}$resolution';
   }
 
   Widget _displayChip(RemotePage page) {
     final pi = page.ffi.ffiModel.pi;
-    final canSwitch = pi.displays.length > 1;
+    if (pi.displays.length > 1) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 10),
+        child: XiaDisplaySwitcher(id: page.id, ffi: page.ffi),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(left: 10),
-      child: MouseRegion(
-        cursor: canSwitch ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        child: GestureDetector(
-          onTap: canSwitch ? () => _switchNextDisplay(page) : null,
-          child: Container(
-            height: 24,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              color: XiaColors.hover,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: XiaColors.border),
+      child: Container(
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: XiaColors.hover,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: XiaColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.monitor_outlined,
+              size: 13,
+              color: XiaColors.textSecondary,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.monitor_outlined,
-                  size: 13,
-                  color: XiaColors.textSecondary,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  _displayLabel(pi),
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: XiaColors.textSecondary,
-                  ),
-                ),
-                if (canSwitch) ...[
-                  const SizedBox(width: 2),
-                  Icon(
-                    Icons.expand_more,
-                    size: 13,
-                    color: XiaColors.textTertiary,
-                  ),
-                ],
-              ],
+            const SizedBox(width: 5),
+            Text(
+              _displayLabel(pi),
+              style: TextStyle(
+                fontSize: 11,
+                color: XiaColors.textSecondary,
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

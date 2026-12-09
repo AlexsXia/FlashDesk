@@ -377,7 +377,7 @@ class _XiaSessionMenuState extends State<_XiaSessionMenu> {
     final resolution = display == null || display.width <= 0
         ? ''
         : ' (${display.width}×${display.height})';
-    return '${translate('Display {${index + 1}}')}$resolution';
+    return '${translate('Display')} ${index + 1}$resolution';
   }
 
   String _headerLabel() {

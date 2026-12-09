@@ -21,6 +21,34 @@ const std::vector<std::string> parameters_white_list = {"--install", "--cm"};
 
 const wchar_t* getWindowClassName();
 
+// The main window is guarded only by the check-then-create `FindWindowW` below.
+// Two launches racing through a slow cold start both see no window and each
+// builds one, so hold a per-session named mutex from before that check until the
+// process exits and let later launches reuse the window instead.
+static bool try_lock_main_instance(const std::wstring& app_name) {
+  std::wstring name = L"Local\\" + app_name + L"_main";
+  // A successful `CreateMutexW` doesn't clear the last error, clear it to
+  // reliably detect `ERROR_ALREADY_EXISTS`.
+  ::SetLastError(0);
+  HANDLE handle = ::CreateMutexW(nullptr, FALSE, name.c_str());
+  DWORD last_error = ::GetLastError();
+  if (handle != nullptr) {
+    if (last_error == ERROR_ALREADY_EXISTS) {
+      ::CloseHandle(handle);
+      return false;
+    }
+    // The handle is deliberately kept open for the lifetime of the process.
+    return true;
+  }
+  if (last_error == ERROR_ACCESS_DENIED) {
+    // The mutex belongs to a main window at a higher integrity level (quick
+    // support, elevated update); defer to it.
+    return false;
+  }
+  // Unexpected failure: keep the old behavior and let the window open.
+  return true;
+}
+
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command)
 {
@@ -93,19 +121,28 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     }
   }
 
+  // Allow multiple flutter instances when being executed by parameters
+  // contained in whitelists.
+  bool allow_multiple_instances = false;
+  for (auto& whitelist_param : parameters_white_list) {
+    allow_multiple_instances =
+        allow_multiple_instances ||
+        std::find(command_line_arguments.begin(),
+                  command_line_arguments.end(),
+                  whitelist_param) != command_line_arguments.end();
+  }
+  const bool main_instance_locked =
+      allow_multiple_instances || try_lock_main_instance(app_name);
+
   // Uri links dispatch
   HWND hwnd = ::FindWindowW(getWindowClassName(), app_name.c_str());
+  for (int i = 0; hwnd == NULL && !main_instance_locked && i < 100; ++i) {
+    // Another instance holds the mutex but has not shown its window yet; wait
+    // for it rather than building a second main window.
+    ::Sleep(100);
+    hwnd = ::FindWindowW(getWindowClassName(), app_name.c_str());
+  }
   if (hwnd != NULL) {
-    // Allow multiple flutter instances when being executed by parameters
-    // contained in whitelists.
-    bool allow_multiple_instances = false;
-    for (auto& whitelist_param : parameters_white_list) {
-      allow_multiple_instances =
-          allow_multiple_instances ||
-          std::find(command_line_arguments.begin(),
-                    command_line_arguments.end(),
-                    whitelist_param) != command_line_arguments.end();
-    }
     if (!allow_multiple_instances) {
       if (!command_line_arguments.empty()) {
         // The process launched by the browser owns the foreground permission.
@@ -126,6 +163,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       }
       return EXIT_FAILURE;
     }
+  } else if (!main_instance_locked) {
+    // The mutex owner never showed a window (it is exiting); do not add a
+    // duplicate.
+    return EXIT_FAILURE;
   }
 
   // Attach to console when present (e.g., 'flutter run') or create a

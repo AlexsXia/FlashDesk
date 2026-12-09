@@ -6445,6 +6445,42 @@ pub fn claim_pending_switch_sides_uuid(id: &str, uuid: &uuid::Uuid) -> bool {
     false
 }
 
+/// Minimum interval between two connection-manager starts.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const CM_SPAWN_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Returns whether a connection may start the connection manager at `now`.
+///
+/// The manager is a full Flutter window and binds `_cm` only seconds after it
+/// starts, so a burst of reconnecting peers used to start one window per
+/// connection. Within the cooldown only the first connection starts it and the
+/// rest wait for the pipe.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn claim_cm_spawn_at(
+    last: &mut Option<std::time::Instant>,
+    now: std::time::Instant,
+    cooldown: std::time::Duration,
+) -> bool {
+    if let Some(at) = *last {
+        if now.saturating_duration_since(at) < cooldown {
+            return false;
+        }
+    }
+    *last = Some(now);
+    true
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn claim_cm_spawn() -> bool {
+    static LAST_SPAWN: std::sync::Mutex<Option<std::time::Instant>> =
+        std::sync::Mutex::new(None);
+    claim_cm_spawn_at(
+        &mut LAST_SPAWN.lock().unwrap(),
+        std::time::Instant::now(),
+        CM_SPAWN_COOLDOWN,
+    )
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 // IPC bootstrap summary:
 // - Start CM when missing, then bridge bidirectional messages between this task and CM IPC.
@@ -6466,8 +6502,10 @@ async fn start_ipc(
     }
     if stream.is_none() {
         let args = vec!["--cm"];
-        let run_done;
-        if crate::platform::is_root() {
+        let mut run_done = !claim_cm_spawn();
+        if run_done {
+            log::trace!("Skip starting cm, another connection started one recently");
+        } else if crate::platform::is_root() {
             let mut res = Ok(None);
             for _ in 0..10 {
                 #[cfg(not(any(target_os = "linux")))]
@@ -6490,8 +6528,6 @@ async fn start_ipc(
                 super::CHILD_PROCESS.lock().unwrap().push(task);
             }
             run_done = true;
-        } else {
-            run_done = false;
         }
         if !run_done {
             log::debug!("Start cm");
@@ -7943,5 +7979,20 @@ mod test {
         // is all three fields, and either of those is someone else's screen to lock.
         assert!(!replaced_by(&conn(3, remote, key(8, "peer")), 2, &mine));
         assert!(!replaced_by(&conn(3, remote, key(7, "other")), 2, &mine));
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn connection_manager_starts_once_per_cooldown() {
+        let cooldown = super::CM_SPAWN_COOLDOWN;
+        let now = std::time::Instant::now();
+        let mut last = None;
+        assert!(super::claim_cm_spawn_at(&mut last, now, cooldown));
+        assert!(!super::claim_cm_spawn_at(
+            &mut last,
+            now + cooldown - std::time::Duration::from_millis(1),
+            cooldown
+        ));
+        assert!(super::claim_cm_spawn_at(&mut last, now + cooldown, cooldown));
     }
 }

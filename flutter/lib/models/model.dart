@@ -2481,8 +2481,18 @@ class CanvasModel with ChangeNotifier {
   Future<void> updateScrollStyle() async {
     final style = await bind.sessionGetScrollStyle(sessionId: sessionId);
 
-    _scrollStyle =
+    var scrollStyle =
         style != null ? ScrollStyle.fromString(style) : ScrollStyle.scrollauto;
+    // The old scrollauto behavior panned the canvas with the mouse; that is
+    // gone, so desktop remote sessions switch to scrollbars to keep the
+    // overflowing part reachable. Mobile pans the canvas by touch, and the
+    // camera viewer keeps its own drag-to-look-around.
+    if (scrollStyle == ScrollStyle.scrollauto &&
+        isDesktop &&
+        parent.target?.connType != ConnType.viewCamera) {
+      scrollStyle = ScrollStyle.scrollbar;
+    }
+    _scrollStyle = scrollStyle;
 
     if (_scrollStyle != ScrollStyle.scrollauto) {
       // Scrollbar and Scroll Edge share controllers and retain their positions.
@@ -3379,13 +3389,17 @@ class CursorModel with ChangeNotifier {
     final r = getVisibleRect();
     var cx = r.center.dx;
     var cy = r.center.dy;
+    // Remote desktop sessions only move the cursor here; the view is panned
+    // by two fingers on mobile and by the scrollbar on desktop. Camera feeds
+    // keep dragging the view once the cursor reaches the visible center.
+    final allowCanvasPan = parent.target?.connType == ConnType.viewCamera;
     var tryMoveCanvasX = false;
     final displayRect = parent.target?.ffiModel.rect;
     if (dx > 0) {
       final maxCanvasCanMove = _displayOriginX +
           (displayRect?.width ?? 1280) -
           r.right.roundToDouble();
-      tryMoveCanvasX = _x + dx > cx && maxCanvasCanMove > 0;
+      tryMoveCanvasX = allowCanvasPan && _x + dx > cx && maxCanvasCanMove > 0;
       if (tryMoveCanvasX) {
         dx = min(dx, maxCanvasCanMove);
       } else {
@@ -3394,7 +3408,7 @@ class CursorModel with ChangeNotifier {
       }
     } else if (dx < 0) {
       final maxCanvasCanMove = _displayOriginX - r.left.roundToDouble();
-      tryMoveCanvasX = _x + dx < cx && maxCanvasCanMove < 0;
+      tryMoveCanvasX = allowCanvasPan && _x + dx < cx && maxCanvasCanMove < 0;
       if (tryMoveCanvasX) {
         dx = max(dx, maxCanvasCanMove);
       } else {
@@ -3407,7 +3421,7 @@ class CursorModel with ChangeNotifier {
       final mayCanvasCanMove = _displayOriginY +
           (displayRect?.height ?? 720) -
           r.bottom.roundToDouble();
-      tryMoveCanvasY = _y + dy > cy && mayCanvasCanMove > 0;
+      tryMoveCanvasY = allowCanvasPan && _y + dy > cy && mayCanvasCanMove > 0;
       if (tryMoveCanvasY) {
         dy = min(dy, mayCanvasCanMove);
       } else {
@@ -3416,7 +3430,7 @@ class CursorModel with ChangeNotifier {
       }
     } else if (dy < 0) {
       final mayCanvasCanMove = _displayOriginY - r.top.roundToDouble();
-      tryMoveCanvasY = _y + dy < cy && mayCanvasCanMove < 0;
+      tryMoveCanvasY = allowCanvasPan && _y + dy < cy && mayCanvasCanMove < 0;
       if (tryMoveCanvasY) {
         dy = max(dy, mayCanvasCanMove);
       } else {

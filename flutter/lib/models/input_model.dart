@@ -2279,7 +2279,9 @@ class InputModel {
 
       if (edgeScroll) {
         canvasModel.edgeScrollMouse(x, y);
-      } else if (moveCanvas) {
+      } else if (moveCanvas && (isWebDesktop || isViewCamera)) {
+        // Native desktop sessions no longer pan the canvas along with the
+        // mouse; web and the camera viewer keep their drag-to-look-around.
         canvasModel.moveDesktopMouse(x, y);
       }
 

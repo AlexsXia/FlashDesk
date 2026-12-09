@@ -139,18 +139,29 @@ class _XiaTrackpadRegionState extends State<XiaTrackpadRegion> {
     }
   }
 
+  // The canvas can be panned only when the scaled image is larger than the
+  // viewport, e.g. after zooming in or in the original-size view.
+  bool get _canvasCanPan {
+    final canvas = widget.ffi.canvasModel;
+    final scale = canvas.scale;
+    return canvas.getDisplayWidth() * scale > canvas.size.width + 1 ||
+        canvas.getDisplayHeight() * scale > canvas.size.height + 1;
+  }
+
   void _moveTwoFingers() {
     final centroid = _centroid();
     final distance = _distance();
     if (distance <= 0 || _lastDistance <= 0) return;
     if (_twoFingerMode == 0) {
       final scaleChange = (distance / _twoStartDistance - 1).abs();
+      final panChange = (centroid - _twoStartCentroid).distance;
       final scrollChange = (centroid.dy - _twoStartCentroid.dy).abs();
       if (scaleChange > 0.10) {
         _twoFingerMode = 2;
+      } else if (_canvasCanPan && panChange > _slop) {
+        _twoFingerMode = 3;
       } else if (scrollChange > _slop) {
-        _twoFingerMode =
-            widget.ffi.canvasModel.scale > 1.01 ? 3 : 1;
+        _twoFingerMode = 1;
       } else {
         _lastCentroid = centroid;
         _lastDistance = distance;

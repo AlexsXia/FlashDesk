@@ -1,6 +1,6 @@
 [package]
 name = "flashdesk-window-injection"
-version = "1.0.8"
+version = "1.0.9"
 edition = "2021"
 publish = false
 description = "Privacy mode overlay DLL for FlashDesk on Windows"

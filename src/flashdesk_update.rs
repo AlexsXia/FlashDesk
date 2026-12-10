@@ -51,6 +51,15 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
 
 const EVENT_NAME: &str = "flashdesk-update-state";
 
+/// Targets pick up account update commands at this interval; desktop clients
+/// already heartbeat their account at 15s.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const REMOTE_POLL_INTERVAL: Duration = Duration::from_secs(10);
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const REMOTE_HTTP_TIMEOUT: Duration = Duration::from_secs(15);
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const REMOTE_LOG_INTERVAL: Duration = Duration::from_secs(600);
+
 /// The manifest `publish_update.py` writes next to the update archive.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct UpdateManifest {
@@ -151,6 +160,9 @@ struct UpdateState {
     downloaded: u64,
     total: u64,
     can_install: bool,
+    /// True while this update was started by an account device rather than
+    /// by the user, so the UI can announce it.
+    auto: bool,
     #[serde(skip)]
     manifest: Option<UpdateManifest>,
     #[serde(skip)]
@@ -173,6 +185,7 @@ impl UpdateState {
             downloaded: 0,
             total: 0,
             can_install: install_capable(),
+            auto: false,
             manifest: None,
             archive: None,
             busy: false,
@@ -368,6 +381,7 @@ fn begin(phase: &'static str) -> Option<u64> {
     state.phase = phase;
     state.error = None;
     state.error_kind = None;
+    state.auto = false;
     CANCEL.store(false, Ordering::SeqCst);
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     publish(&state);
@@ -414,6 +428,185 @@ fn set_progress(generation: u64, downloaded: u64, total: u64) {
     state.downloaded = downloaded;
     state.total = total;
     publish(&state);
+}
+
+/// Polls the account server for update commands sent from another device of
+/// the same account. Only desktop platforms take part: phones cannot install
+/// updates in place.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn start_remote_commands() {
+    std::thread::spawn(|| loop {
+        if let Err(err) = poll_remote_command() {
+            hbb_common::throttled_log!(
+                REMOTE_LOG_INTERVAL,
+                warn,
+                "[flashdesk-update] remote update poll failed: {err:#}"
+            );
+        }
+        std::thread::sleep(REMOTE_POLL_INTERVAL);
+    });
+}
+
+/// The account API of this device and its login token, when both are set.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn remote_api() -> Option<(String, String)> {
+    let api = crate::ui_interface::get_api_server();
+    let token = LocalConfig::get_option("access_token");
+    if api.is_empty() || token.trim().is_empty() || crate::is_public(&api) {
+        return None;
+    }
+    Some((api, token))
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn post_remote_json(
+    url: &str,
+    token: &str,
+    body: &serde_json::Value,
+) -> ResultType<serde_json::Value> {
+    let client = http_client(url)?;
+    let response = client
+        .post(url)
+        .bearer_auth(token)
+        .json(body)
+        .timeout(REMOTE_HTTP_TIMEOUT)
+        .send()?;
+    let status = response.status();
+    let text = response.text()?;
+    if !status.is_success() {
+        bail!("{url} returned {status}: {text}");
+    }
+    if text.trim().is_empty() {
+        return Ok(serde_json::Value::Null);
+    }
+    serde_json::from_str(&text).context("invalid response JSON")
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn poll_remote_command() -> ResultType<()> {
+    let Some((api, token)) = remote_api() else {
+        return Ok(());
+    };
+    let response = post_remote_json(
+        &format!("{api}/api/devices/update/pending"),
+        &token,
+        &serde_json::json!({ "id": Config::get_id() }),
+    )?;
+    let Some(id) = response
+        .get("command")
+        .and_then(|command| command.get("id"))
+        .and_then(serde_json::Value::as_i64)
+    else {
+        return Ok(());
+    };
+    log::info!("[flashdesk-update] got remote update command {id}");
+    report_remote_command(id, "running", "");
+    if !install_capable() {
+        set_error("unsupported", "此平台暂不支持自动安装更新");
+        report_remote_command(id, "failed", "此平台暂不支持自动安装更新");
+        return Ok(());
+    }
+    if cfg!(debug_assertions) {
+        set_error("dev_build", "开发版本无法在线更新");
+        report_remote_command(id, "failed", "开发版本无法在线更新");
+        return Ok(());
+    }
+    let busy = STATE.lock().unwrap().busy;
+    if busy {
+        report_remote_command(id, "failed", "设备正在执行其他更新，请稍后重试");
+        return Ok(());
+    }
+    match remote_update_impl() {
+        Ok((installed, message)) => {
+            report_remote_command(id, "done", &message);
+            if installed {
+                let mut state = STATE.lock().unwrap();
+                state.phase = "installed";
+                state.busy = false;
+                publish(&state);
+            }
+        }
+        Err(err) => {
+            log::warn!("[flashdesk-update] remote update failed: {err:#}");
+            report_remote_command(id, "failed", &format!("{err:#}"));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn report_remote_command(id: i64, status: &str, message: &str) {
+    let Some((api, token)) = remote_api() else {
+        return;
+    };
+    let body = serde_json::json!({ "id": id, "status": status, "message": message });
+    if let Err(err) = post_remote_json(&format!("{api}/api/devices/update/report"), &token, &body) {
+        log::warn!("[flashdesk-update] failed to report command {id} as {status}: {err:#}");
+    }
+}
+
+/// Runs the same check / download / install steps as the manual flow. Returns
+/// whether an installer was staged and the text to report to the account.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn remote_update_impl() -> ResultType<(bool, String)> {
+    let manifest = match check_impl() {
+        Ok(Some(manifest)) => manifest,
+        Ok(None) => {
+            let mut state = STATE.lock().unwrap();
+            state.phase = "up_to_date";
+            state.version = None;
+            state.notes = None;
+            state.download_url = None;
+            state.error = None;
+            state.error_kind = None;
+            state.manifest = None;
+            state.auto = true;
+            publish(&state);
+            return Ok((false, "已是最新版本".to_owned()));
+        }
+        Err(err) => {
+            set_error("check", &format!("{err:#}"));
+            return Err(err);
+        }
+    };
+    let Some(generation) = begin("downloading") else {
+        bail!("设备正在执行其他更新，请稍后重试");
+    };
+    {
+        let mut state = STATE.lock().unwrap();
+        state.version = Some(manifest.version.clone());
+        state.notes = Some(manifest.notes.clone());
+        state.download_url = Some(manifest.url.clone());
+        state.manifest = Some(manifest.clone());
+        state.downloaded = 0;
+        state.total = 0;
+        state.archive = None;
+        state.auto = true;
+        publish(&state);
+    }
+    let (path, total) = match download_impl(&manifest, generation) {
+        Ok(result) => result,
+        Err(err) => {
+            let text = format!("{err:#}");
+            fail(generation, "download", err);
+            bail!("{text}");
+        }
+    };
+    {
+        let mut state = STATE.lock().unwrap();
+        state.phase = "installing";
+        state.archive = Some(path.clone());
+        state.downloaded = total;
+        state.total = total;
+        publish(&state);
+    }
+    if let Err(err) = install_impl(&path) {
+        let text = format!("{err:#}");
+        fail(generation, "install", err);
+        bail!("{text}");
+    }
+    let _ = fs::remove_file(&path);
+    Ok((true, "安装包已就绪，正在重启".to_owned()))
 }
 
 fn check_impl() -> ResultType<Option<UpdateManifest>> {

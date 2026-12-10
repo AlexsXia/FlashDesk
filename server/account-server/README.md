@@ -20,6 +20,10 @@ Xia 风格客户端使用的自建账号服务：注册、登录、设备自动�
 | `POST /api/heartbeat` | 设备心跳，更新最后在线时间 |
 | `POST /api/sysinfo` | 设备信息（主机名 / 系统 / 用户名）更新 |
 | `GET /api/users`、`GET /api/peers` | 供客户端设备分组面板使用 |
+| `POST /api/devices/update` | 向账号内的指定设备下发在线更新指令 |
+| `POST /api/devices/update/pending` | 目标设备拉取待执行的更新指令 |
+| `POST /api/devices/update/report` | 目标设备上报更新进度 |
+| `POST /api/devices/update/status` | 发起设备查询更新进度 |
 | `GET /api/keymap/profiles` | 按键映射方案列表（自己的 + 他人公开的） |
 | `POST /api/keymap/profiles` | 新增 / 更新自己的按键方案 |
 | `DELETE /api/keymap/profiles/{id}` | 删除自己的按键方案 |

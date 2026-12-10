@@ -90,6 +90,17 @@ CREATE TABLE IF NOT EXISTS wallpapers (
     data       BLOB NOT NULL,
     updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS update_commands (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL,
+    device_id  TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'pending',
+    message    TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_update_commands_device
+    ON update_commands(user_id, device_id, status);
 ";
 
 #[derive(Clone)]
@@ -814,6 +825,192 @@ async fn unbind_device(
     Ok(Json(json!({})))
 }
 
+/// Statuses a target device may report for an update command. The client also
+/// sends `running` when it starts and `done` once the installer is staged.
+const UPDATE_REPORT_STATUSES: &[&str] = &["running", "done", "failed"];
+
+fn device_bound(conn: &Connection, user_id: i64, device_id: &str) -> Result<bool, ApiError> {
+    let bound = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM user_devices WHERE user_id = ?1 AND device_id = ?2)",
+        params![user_id, device_id],
+        |row| row.get::<_, i64>(0),
+    )?;
+    Ok(bound != 0)
+}
+
+#[derive(Deserialize)]
+struct UpdatePush {
+    #[serde(default)]
+    ids: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct UpdateDeviceReq {
+    #[serde(default)]
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct UpdateReport {
+    id: i64,
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct UpdateStatusReq {
+    #[serde(default)]
+    ids: Vec<i64>,
+}
+
+/// Queues an update command for each of the account's devices the caller
+/// names. Older unfinished commands for the same device are dropped so a
+/// retry supersedes them instead of piling up.
+async fn update_push(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(push): Json<UpdatePush>,
+) -> Result<Json<Value>, ApiError> {
+    let ids: Vec<String> = push
+        .ids
+        .iter()
+        .map(|id| id.trim().to_owned())
+        .filter(|id| !id.is_empty())
+        .take(64)
+        .collect();
+    let commands = with_db(&state, move |conn| {
+        let user = auth_user(conn, &headers)?;
+        let mut queued = Vec::new();
+        for id in ids {
+            if !device_bound(conn, user.id, &id)? {
+                continue;
+            }
+            let ts = now();
+            conn.execute(
+                "UPDATE update_commands SET status = 'failed', message = '已被新的更新指令取代',
+                     updated_at = ?1
+                 WHERE user_id = ?2 AND device_id = ?3
+                     AND status IN ('pending', 'accepted', 'running')",
+                params![ts, user.id, id],
+            )?;
+            conn.execute(
+                "INSERT INTO update_commands(user_id, device_id, status, message, created_at, updated_at)
+                 VALUES(?1, ?2, 'pending', '', ?3, ?3)",
+                params![user.id, id, ts],
+            )?;
+            queued.push(json!({ "id": conn.last_insert_rowid(), "device_id": id }));
+        }
+        Ok(queued)
+    })
+    .await?;
+    Ok(Json(json!({ "commands": commands })))
+}
+
+/// The target device polls this and gets its oldest queued command, which is
+/// then marked accepted so it is not delivered twice.
+async fn update_pending(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<UpdateDeviceReq>,
+) -> Result<Json<Value>, ApiError> {
+    let device_id = req.id.trim().to_owned();
+    let command = with_db(&state, move |conn| {
+        let user = auth_user(conn, &headers)?;
+        if !device_bound(conn, user.id, &device_id)? {
+            return Err(ApiError::new(StatusCode::FORBIDDEN, "该设备未绑定到此账号"));
+        }
+        let id = conn
+            .query_row(
+                "SELECT id FROM update_commands
+                 WHERE user_id = ?1 AND device_id = ?2 AND status = 'pending'
+                 ORDER BY id LIMIT 1",
+                params![user.id, device_id],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()?;
+        let Some(id) = id else {
+            return Ok(Value::Null);
+        };
+        conn.execute(
+            "UPDATE update_commands SET status = 'accepted', updated_at = ?1 WHERE id = ?2",
+            params![now(), id],
+        )?;
+        Ok(json!({ "id": id }))
+    })
+    .await?;
+    Ok(Json(json!({ "command": command })))
+}
+
+/// The target reports how far it got with a command.
+async fn update_report(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(report): Json<UpdateReport>,
+) -> Result<Json<Value>, ApiError> {
+    let status = report.status.trim().to_owned();
+    if !UPDATE_REPORT_STATUSES.contains(&status.as_str()) {
+        return Err(ApiError::bad_request("未知的更新状态"));
+    }
+    let message: String = report.message.trim().chars().take(300).collect();
+    with_db(&state, move |conn| {
+        let user = auth_user(conn, &headers)?;
+        let updated = conn.execute(
+            "UPDATE update_commands SET status = ?1, message = ?2, updated_at = ?3
+             WHERE id = ?4 AND user_id = ?5",
+            params![status, message, now(), report.id, user.id],
+        )?;
+        if updated == 0 {
+            return Err(ApiError::new(StatusCode::NOT_FOUND, "更新指令不存在"));
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(Json(json!({})))
+}
+
+/// Status of the commands an initiating device created.
+async fn update_status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<UpdateStatusReq>,
+) -> Result<Json<Value>, ApiError> {
+    let ids: Vec<i64> = req.ids.into_iter().take(100).collect();
+    let commands = with_db(&state, move |conn| {
+        let user = auth_user(conn, &headers)?;
+        let mut commands = Vec::new();
+        for id in ids {
+            let row = conn
+                .query_row(
+                    "SELECT c.id, c.device_id, COALESCE(NULLIF(d.name, ''), c.device_id),
+                            c.status, c.message, c.created_at, c.updated_at
+                     FROM update_commands c LEFT JOIN devices d ON d.id = c.device_id
+                     WHERE c.id = ?1 AND c.user_id = ?2",
+                    params![id, user.id],
+                    |row| {
+                        Ok(json!({
+                            "id": row.get::<_, i64>(0)?,
+                            "device_id": row.get::<_, String>(1)?,
+                            "name": row.get::<_, String>(2)?,
+                            "status": row.get::<_, String>(3)?,
+                            "message": row.get::<_, String>(4)?,
+                            "created_at": row.get::<_, i64>(5)?,
+                            "updated_at": row.get::<_, i64>(6)?,
+                        }))
+                    },
+                )
+                .optional()?;
+            if let Some(row) = row {
+                commands.push(row);
+            }
+        }
+        Ok(commands)
+    })
+    .await?;
+    Ok(Json(json!({ "commands": commands })))
+}
+
 async fn sysinfo(
     State(state): State<AppState>,
     Json(body): Json<Value>,
@@ -1164,6 +1361,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/users", get(users))
         .route("/api/peers", get(peers))
         .route("/api/devices/{id}", delete(unbind_device))
+        .route("/api/devices/update", post(update_push))
+        .route("/api/devices/update/pending", post(update_pending))
+        .route("/api/devices/update/report", post(update_report))
+        .route("/api/devices/update/status", post(update_status))
         .route("/api/keymap/profiles", get(keymap_list).post(keymap_push))
         .route("/api/keymap/profiles/{id}", delete(keymap_delete))
         .route(

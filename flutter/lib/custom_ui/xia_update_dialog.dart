@@ -3,10 +3,13 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart' hide Dialog;
+import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../utils/http_service.dart' as http;
 import 'design/xia_tokens.dart';
+import 'xia_peer.dart';
 import 'widgets/xia_feedback.dart';
 
 const _updateEventName = 'flashdesk-update-state';
@@ -25,6 +28,7 @@ class XiaUpdateCenter {
   bool _registered = false;
   bool _quitting = false;
   String? _notifiedVersion;
+  String? _autoNotifiedVersion;
 
   void ensureRegistered() {
     if (_registered || isWeb) {
@@ -46,6 +50,13 @@ class XiaUpdateCenter {
           !isWeb) {
         _notifiedVersion = version;
         xiaToast('${translate('New version available')}: v$version');
+      }
+      if (phase == 'downloading' &&
+          evt['auto'] == true &&
+          version is String &&
+          version != _autoNotifiedVersion) {
+        _autoNotifiedVersion = version;
+        xiaToast('${translate('Updating')} v$version');
       }
     }, replace: true);
   }
@@ -492,4 +503,309 @@ String _bytes(int bytes) {
     return '${(bytes / 1024).toStringAsFixed(0)} KB';
   }
   return '$bytes B';
+}
+
+/// Asks the account server to have [peers] update themselves in place, then
+/// shows each device's progress. The target device runs the same check,
+/// download and install flow as the manual updater.
+Future<void> showXiaRemoteUpdateDialog(
+    BuildContext context, List<Peer> peers) async {
+  if (isWeb) {
+    return;
+  }
+  final token = bind.mainGetLocalOption(key: 'access_token');
+  final apiServer = await bind.mainGetApiServer();
+  if (token.isEmpty || apiServer.isEmpty) {
+    xiaToast(translate('Not signed in'));
+    return;
+  }
+  if (peers.isEmpty) {
+    xiaToast(translate('No devices can be updated'));
+    return;
+  }
+  if (!context.mounted) {
+    return;
+  }
+  await showDialog<void>(
+    context: context,
+    barrierColor: const Color(0x52000000),
+    builder: (_) => _XiaRemoteUpdateDialog(
+      apiServer: apiServer,
+      token: token,
+      peers: peers,
+    ),
+  );
+}
+
+class _XiaRemoteUpdateDialog extends StatefulWidget {
+  const _XiaRemoteUpdateDialog({
+    required this.apiServer,
+    required this.token,
+    required this.peers,
+  });
+
+  final String apiServer;
+  final String token;
+  final List<Peer> peers;
+
+  @override
+  State<_XiaRemoteUpdateDialog> createState() => _XiaRemoteUpdateDialogState();
+}
+
+class _XiaRemoteUpdateDialogState extends State<_XiaRemoteUpdateDialog> {
+  bool _started = false;
+  bool _sending = false;
+  String? _error;
+  List<int> _commandIds = const [];
+  final Map<String, String> _status = {};
+  final Map<String, String> _message = {};
+  Timer? _pollTimer;
+
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ${widget.token}',
+      };
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      final response = await http.post(
+        Uri.parse('${widget.apiServer}/api/devices/update'),
+        headers: _headers,
+        body: jsonEncode({
+          'ids': [for (final peer in widget.peers) peer.id],
+        }),
+      );
+      if (response.statusCode != 200) {
+        throw Exception('HTTP ${response.statusCode}');
+      }
+      final data = jsonDecode(decode_http_response(response));
+      final commands = data is Map ? data['commands'] : null;
+      if (commands is! List || commands.isEmpty) {
+        throw Exception(translate('Failed'));
+      }
+      final queued = <String>{
+        for (final command in commands)
+          if (command is Map) command['device_id']?.toString() ?? '',
+      };
+      _commandIds = [
+        for (final command in commands)
+          if (command is Map && command['id'] is num)
+            (command['id'] as num).toInt(),
+      ];
+      for (final peer in widget.peers) {
+        _status[peer.id] = queued.contains(peer.id) ? 'pending' : 'failed';
+        if (!queued.contains(peer.id)) {
+          _message[peer.id] = translate('Failed');
+        }
+      }
+      _started = true;
+      _pollTimer?.cancel();
+      _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _poll());
+      unawaited(_poll());
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      if (mounted) {
+        setState(() => _sending = false);
+      }
+    }
+  }
+
+  Future<void> _poll() async {
+    if (_commandIds.isEmpty) {
+      return;
+    }
+    try {
+      final response = await http.post(
+        Uri.parse('${widget.apiServer}/api/devices/update/status'),
+        headers: _headers,
+        body: jsonEncode({'ids': _commandIds}),
+      );
+      if (response.statusCode != 200) {
+        return;
+      }
+      final data = jsonDecode(decode_http_response(response));
+      final commands = data is Map ? data['commands'] : null;
+      if (commands is! List) {
+        return;
+      }
+      var pending = false;
+      for (final command in commands) {
+        if (command is! Map) {
+          continue;
+        }
+        final deviceId = command['device_id']?.toString() ?? '';
+        final status = command['status']?.toString() ?? '';
+        _status[deviceId] = status;
+        _message[deviceId] = command['message']?.toString() ?? '';
+        if (status != 'done' && status != 'failed') {
+          pending = true;
+        }
+      }
+      if (!pending) {
+        _pollTimer?.cancel();
+      }
+      if (mounted) {
+        setState(() {});
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    XiaColors.apply(context);
+    return Dialog(
+      backgroundColor: XiaColors.surface,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(XiaRadius.lg),
+      ),
+      child: Container(
+        width: 430,
+        padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.system_update_alt,
+                    size: 18, color: XiaColors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    widget.peers.length == 1
+                        ? translate('Update device')
+                        : translate('Update all devices'),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: XiaColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_error != null) ...[
+              Text(
+                _error!,
+                style: TextStyle(fontSize: 12.5, color: XiaColors.danger),
+              ),
+              const SizedBox(height: 8),
+            ],
+            Container(
+              constraints: const BoxConstraints(maxHeight: 260),
+              decoration: BoxDecoration(
+                color: XiaColors.background,
+                borderRadius: BorderRadius.circular(XiaRadius.md),
+                border: Border.all(color: XiaColors.border),
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  children: [
+                    for (final peer in widget.peers) _peerRow(peer),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: _started
+                  ? [
+                      xiaDialogTextButton(
+                          translate('Close'), () => Navigator.of(context).pop()),
+                    ]
+                  : [
+                      xiaDialogTextButton(
+                          translate('Cancel'), () => Navigator.of(context).pop()),
+                      const SizedBox(width: 8),
+                      xiaDialogFilledButton(
+                          translate('Update'), _sending ? () {} : _start),
+                    ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _peerRow(Peer peer) {
+    final status = _started ? (_status[peer.id] ?? 'pending') : 'idle';
+    final message = _message[peer.id] ?? '';
+    final icon = switch (status) {
+      'done' => Icons.check_circle_outline,
+      'failed' => Icons.error_outline,
+      'running' => Icons.sync,
+      'idle' => Icons.computer_outlined,
+      _ => Icons.schedule,
+    };
+    final color = switch (status) {
+      'done' => XiaColors.success,
+      'failed' => XiaColors.danger,
+      'running' => XiaColors.primary,
+      _ => XiaColors.textTertiary,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  xiaPeerName(peer),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: XiaColors.textPrimary,
+                  ),
+                ),
+                if (status == 'failed' && message.isNotEmpty)
+                  Text(
+                    message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: XiaColors.danger,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            _statusText(status),
+            style: TextStyle(fontSize: 12, color: color),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _statusText(String status) => switch (status) {
+        'idle' => '',
+        'running' => translate('Updating'),
+        'done' => translate('Succeeded'),
+        'failed' => translate('Failed'),
+        _ => translate('Waiting'),
+      };
 }

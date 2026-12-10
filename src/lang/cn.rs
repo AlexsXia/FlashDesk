@@ -1215,5 +1215,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Switch app", "切换应用"),
         ("Switch input source", "切换输入法"),
         ("Invalid shortcut", "快捷键格式无效"),
+        ("Update device", "更新此设备"),
+        ("Update all devices", "全部更新"),
+        ("Updating", "正在更新"),
+        ("No devices can be updated", "没有可更新的设备"),
     ].iter().cloned().collect();
 }

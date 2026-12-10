@@ -317,6 +317,8 @@ impl RendezvousMediator {
             }
         }
         crate::hbbs_http::sync::start();
+        #[cfg(all(feature = "flutter", not(target_os = "android")))]
+        crate::flashdesk_update::start_remote_commands();
         #[cfg(target_os = "windows")]
         if crate::platform::is_installed() && crate::is_server() {
             crate::updater::start_auto_update();

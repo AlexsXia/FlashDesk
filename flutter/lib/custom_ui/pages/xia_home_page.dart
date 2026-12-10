@@ -1697,6 +1697,13 @@ class _XiaHomePageState extends State<XiaHomePage> {
     );
   }
 
+  void _updateAllDevices() {
+    final targets = _allPeers()
+        .where((peer) => peer.accountDevice && !_isMobilePeer(peer))
+        .toList();
+    unawaited(showXiaRemoteUpdateDialog(context, targets));
+  }
+
   void _showPeerInfo(Peer peer) {
     showXiaDialog<void>(
       context,
@@ -2355,6 +2362,10 @@ class _XiaHomePageState extends State<XiaHomePage> {
                                       force: ForcePullAb.current, quiet: true));
                                 }
                                 break;
+                              case 'update':
+                                unawaited(showXiaRemoteUpdateDialog(
+                                    context, [selected]));
+                                break;
                               case 'rename':
                                 unawaited(_renamePeer(selected));
                                 break;
@@ -2369,6 +2380,14 @@ class _XiaHomePageState extends State<XiaHomePage> {
                               label: translate('Refresh devices'),
                               icon: Icons.refresh,
                             ),
+                            if (selected != null &&
+                                selected.accountDevice &&
+                                !_isMobilePeer(selected))
+                              XiaMenuItem(
+                                value: 'update',
+                                label: translate('Update device'),
+                                icon: Icons.system_update_alt,
+                              ),
                             XiaMenuItem(
                               value: 'rename',
                               label: translate('Rename'),
@@ -2400,6 +2419,15 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 ],
               ),
             ),
+            if (_page == _HomePage.allDevices && gFFI.userModel.isLogin) ...[
+              XiaPillButton(
+                label: translate('Update all devices'),
+                icon: Icons.system_update_alt,
+                height: 36,
+                onPressed: _updateAllDevices,
+              ),
+              const SizedBox(width: 10),
+            ],
             if (pageTitle == null) ...[
               XiaPillButton(
                 label: translate('Add device'),

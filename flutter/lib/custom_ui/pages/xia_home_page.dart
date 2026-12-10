@@ -3006,6 +3006,8 @@ class _XiaHomePageState extends State<XiaHomePage> {
             onSelected: (value) {
               if (value == 'camera') {
                 run(isViewCamera: true);
+              } else if (value == 'update' && peer != null) {
+                unawaited(showXiaRemoteUpdateDialog(context, [peer]));
               } else if (value == 'copy' && peer != null) {
                 Clipboard.setData(ClipboardData(text: peer.id));
                 xiaToast(translate('Copied'));
@@ -3017,6 +3019,14 @@ class _XiaHomePageState extends State<XiaHomePage> {
                 label: translate('Camera'),
                 icon: Icons.photo_camera_outlined,
               ),
+              if (peer != null &&
+                  peer.accountDevice &&
+                  !_isMobilePeer(peer))
+                XiaMenuItem(
+                  value: 'update',
+                  label: translate('Update device'),
+                  icon: Icons.system_update_alt,
+                ),
               if (peer != null)
                 XiaMenuItem(
                   value: 'copy',

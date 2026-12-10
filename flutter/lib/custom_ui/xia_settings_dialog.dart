@@ -6,8 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart' hide Dialog;
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+import 'package:flutter_hbb/desktop/pages/desktop_shortcut_translation_page.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/shortcut_model.dart';
+import 'package:flutter_hbb/models/shortcut_translation_model.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'design/xia_tokens.dart';
@@ -536,6 +538,40 @@ class _XiaKeyboardPaneState extends State<_XiaKeyboardPane> {
                   Expanded(
                     child: Text(
                       translate('Configure shortcuts...'),
+                      style: TextStyle(
+                          fontSize: 13, color: XiaColors.textPrimary),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right,
+                      size: 16, color: XiaColors.textTertiary),
+                ],
+              ),
+            ),
+          ),
+          _uuDivider(),
+          _XiaSwitchRow(
+            label: translate(
+                'Translate common shortcuts for the remote system'),
+            value: ShortcutTranslationModel.isEnabled(),
+            onChanged: (value) async {
+              await ShortcutTranslationModel.setEnabled(value);
+              if (mounted) setState(() {});
+            },
+          ),
+          _uuDivider(),
+          InkWell(
+            hoverColor: XiaColors.hoverTint,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                  builder: (_) => const DesktopShortcutTranslationPage()),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      translate('Configure mapping...'),
                       style: TextStyle(
                           fontSize: 13, color: XiaColors.textPrimary),
                     ),

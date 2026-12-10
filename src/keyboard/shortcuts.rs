@@ -162,14 +162,9 @@ pub fn normalize_modifiers(alt: bool, ctrl: bool, shift: bool, command: bool) ->
     v
 }
 
-/// Map an rdev::Event to a string key name, matching the storage schema.
-/// Returns None for events we don't intercept (modifier-only presses, releases, etc.).
-pub fn event_to_key_name(event: &rdev::Event) -> Option<String> {
-    use rdev::{EventType, Key};
-    let key = match event.event_type {
-        EventType::KeyPress(k) => k,
-        _ => return None,
-    };
+/// Map an rdev::Key to a string key name, matching the storage schema.
+pub fn key_name(key: &rdev::Key) -> Option<String> {
+    use rdev::Key;
     Some(match key {
         Key::Delete => "delete".into(),
         Key::Backspace => "backspace".into(),
@@ -239,6 +234,15 @@ pub fn event_to_key_name(event: &rdev::Event) -> Option<String> {
         Key::F12 => "f12".into(),
         _ => return None,
     })
+}
+
+/// Map an rdev::Event to a string key name, matching the storage schema.
+/// Returns None for events we don't intercept (modifier-only presses, releases, etc.).
+pub fn event_to_key_name(event: &rdev::Event) -> Option<String> {
+    match event.event_type {
+        rdev::EventType::KeyPress(ref key) => key_name(key),
+        _ => None,
+    }
 }
 
 /// Read keyboard-shortcut bindings from `LocalConfig` and refresh the cache.

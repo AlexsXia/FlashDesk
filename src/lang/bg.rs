@@ -1202,5 +1202,18 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("The app will close and be removed, including its service and startup entry.", ""),
         ("Uninstall", ""),
         ("Failed to uninstall", ""),
+        ("Shortcut translation", ""),
+        ("Translate common shortcuts for the remote system", ""),
+        ("Configure mapping...", ""),
+        ("shortcut-translation-tip", ""),
+        ("shortcut-translation-empty-tip", ""),
+        ("Copy", ""),
+        ("Cut", ""),
+        ("Undo", ""),
+        ("Redo", ""),
+        ("Find", ""),
+        ("Switch app", ""),
+        ("Switch input source", ""),
+        ("Invalid shortcut", ""),
     ].iter().cloned().collect();
 }

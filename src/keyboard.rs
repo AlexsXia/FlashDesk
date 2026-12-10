@@ -80,6 +80,7 @@ lazy_static::lazy_static! {
     };
 }
 
+pub mod shortcut_translation;
 pub mod shortcuts;
 
 pub mod client {

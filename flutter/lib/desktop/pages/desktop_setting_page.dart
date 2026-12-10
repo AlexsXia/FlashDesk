@@ -12,6 +12,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/page_body.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
+import 'package:flutter_hbb/desktop/pages/desktop_shortcut_translation_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
@@ -19,6 +20,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/printer_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/shortcut_model.dart';
+import 'package:flutter_hbb/models/shortcut_translation_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
@@ -467,6 +469,21 @@ class _GeneralState extends State<_General> {
             trailing: const InfoTooltipIcon(tipKey: 'shortcut-passthrough-tip'),
           ),
           _ShortcutsConfigureRow(),
+        ],
+        if (!isWeb) ...[
+          _OptionCheckBox(
+            context,
+            'Translate common shortcuts for the remote system',
+            kShortcutTranslationLocalConfigKey,
+            isServer: false,
+            optGetter: ShortcutTranslationModel.isEnabled,
+            optSetter: (_, v) async {
+              await ShortcutTranslationModel.setEnabled(v);
+              setLocalState(() {});
+            },
+          ),
+          if (ShortcutTranslationModel.isEnabled())
+            _ShortcutTranslationConfigureRow(),
         ],
       ]);
     });
@@ -3644,6 +3661,36 @@ class _ShortcutsConfigureRow extends StatelessWidget {
         children: [
           Expanded(
             child: Text(translate('Configure shortcuts...')),
+          ),
+          Icon(Icons.arrow_forward_ios,
+                  size: 16, color: disabledTextColor(context, true))
+              .marginOnly(right: 4),
+        ],
+      ).marginOnly(
+        left: _kCheckBoxLeftMargin,
+        top: 6,
+        bottom: 6,
+      ),
+    );
+  }
+}
+
+class _ShortcutTranslationConfigureRow extends StatelessWidget {
+  // ignore: unused_element
+  const _ShortcutTranslationConfigureRow({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () {
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => const DesktopShortcutTranslationPage(),
+        ));
+      },
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(translate('Configure mapping...')),
           ),
           Icon(Icons.arrow_forward_ios,
                   size: 16, color: disabledTextColor(context, true))

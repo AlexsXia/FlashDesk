@@ -1202,5 +1202,18 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("The app will close and be removed, including its service and startup entry.", "应用将退出并被卸载，同时移除后台服务与开机启动项。"),
         ("Uninstall", "卸载"),
         ("Failed to uninstall", "卸载失败"),
+        ("Shortcut translation", "快捷键翻译"),
+        ("Translate common shortcuts for the remote system", "为远程系统翻译常用快捷键"),
+        ("Configure mapping...", "配置映射..."),
+        ("shortcut-translation-tip", "按下本地系统的快捷键时，会改为发送远程系统对应的标准快捷键。留空的项不翻译。"),
+        ("shortcut-translation-empty-tip", "留空表示该操作在此系统上不翻译。"),
+        ("Copy", "复制"),
+        ("Cut", "剪切"),
+        ("Undo", "撤销"),
+        ("Redo", "重做"),
+        ("Find", "查找"),
+        ("Switch app", "切换应用"),
+        ("Switch input source", "切换输入法"),
+        ("Invalid shortcut", "快捷键格式无效"),
     ].iter().cloned().collect();
 }

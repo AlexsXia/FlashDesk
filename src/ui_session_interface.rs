@@ -817,6 +817,19 @@ impl<T: InvokeUiSession> Session<T> {
     pub fn send_key_event(&self, evt: &KeyEvent) {
         // mode: legacy(0), map(1), translate(2), auto(3)
 
+        // Matched before the swap: the translation table is written in terms
+        // of the keys the user physically presses.
+        if let Some(events) = crate::keyboard::shortcut_translation::translate(
+            &self.peer_platform(),
+            self.get_toggle_option("allow_swap_key".to_string()),
+            evt,
+        ) {
+            for event in events {
+                self.send_key_event_raw(event);
+            }
+            return;
+        }
+
         let mut msg = evt.clone();
         self.swap_modifier_key(&mut msg);
         if let Some(events) = self.mac_input_source_chord(&msg) {

@@ -309,6 +309,7 @@ pub fn will_session_close_close_session(session_id: SessionID) -> SyncReturn<boo
 pub fn session_close(session_id: SessionID) {
     if let Some(session) = sessions::remove_session_by_session_id(&session_id) {
         crate::keyboard::shortcuts::clear_session_state(&session_id);
+        crate::keyboard::shortcut_translation::clear_session_state();
         // `release_remote_keys` is not required for mobile platforms in common cases.
         // But we still call it to make the code more stable.
         #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -1903,6 +1904,7 @@ pub fn cm_get_clients_length() -> usize {
 pub fn main_init(app_dir: String, custom_client_config: String) {
     initialize(&app_dir, &custom_client_config);
     crate::keyboard::shortcuts::reload_from_config();
+    crate::keyboard::shortcut_translation::reload_from_config();
 }
 
 pub fn main_device_id(id: String) {
@@ -2440,6 +2442,7 @@ pub fn main_init_input_source() -> SyncReturn<()> {
 
 pub fn main_reload_keyboard_shortcuts() -> SyncReturn<()> {
     crate::keyboard::shortcuts::reload_from_config();
+    crate::keyboard::shortcut_translation::reload_from_config();
     SyncReturn(())
 }
 

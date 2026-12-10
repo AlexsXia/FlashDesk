@@ -123,7 +123,7 @@ pub fn core_main() -> Option<CoreMainAction> {
     // The custom client owns a menu bar icon while it runs, so closing the
     // window can hide it to the menu bar.
     #[cfg(target_os = "macos")]
-    if args.is_empty()
+    if (args.is_empty() || (args.len() == 1 && args[0].is_empty()))
         && config::LocalConfig::get_option("custom-ui").trim() != "N"
         && !crate::check_process("--tray", true)
     {
@@ -423,12 +423,15 @@ pub fn core_main() -> Option<CoreMainAction> {
             {
                 let handler = std::thread::spawn(move || crate::start_server(true, false));
                 // The custom client's GUI owns the menu bar icon, so the
-                // service process must not add a second one.
+                // service process must not add a second one. Without a tray it
+                // must not block the main thread either: returning to the Swift
+                // runner lets NSApplication finish launching so the process can
+                // receive the "open app" event and start the GUI.
                 if config::LocalConfig::get_option("custom-ui").trim() == "N" {
                     crate::tray::start_tray();
+                    // prevent server exit when encountering errors from tray
+                    hbb_common::allow_err!(handler.join());
                 }
-                // prevent server exit when encountering errors from tray
-                hbb_common::allow_err!(handler.join());
             }
             return None;
         } else if args[0] == "--import-config" {

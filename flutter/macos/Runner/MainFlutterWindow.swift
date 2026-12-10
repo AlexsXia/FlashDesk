@@ -36,6 +36,12 @@ class RelativeMouseState {
 }
 
 class MainFlutterWindow: NSWindow {
+    // The custom client's --server process has no UI; AppKit still orders the
+    // nib's main window in at launch, so this window must never be shown.
+    private var isServerProcess: Bool {
+        CommandLine.arguments.contains("--server")
+    }
+
     private static let fullscreenWorkAreaSizes = NSMapTable<NSWindow, NSValue>(
         keyOptions: [.weakMemory, .objectPointerPersonality],
         valueOptions: .strongMemory
@@ -56,7 +62,13 @@ class MainFlutterWindow: NSWindow {
     }
 
     override func awakeFromNib() {
-        rustdesk_core_main();
+        if !rustdesk_core_main() {
+            // The custom client's --server process runs without the Flutter
+            // UI; keep its window out of sight until the GUI process starts.
+            super.awakeFromNib()
+            self.orderOut(nil)
+            return
+        }
         _ = MainFlutterWindow.fullscreenObserver
         self.styleMask.insert(.fullSizeContentView)
         self.titlebarAppearsTransparent = true
@@ -98,6 +110,9 @@ class MainFlutterWindow: NSWindow {
     }
 
     override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+        if isServerProcess {
+            return
+        }
         super.order(place, relativeTo: otherWin)
         print("[RDStyle] order mask=\(self.styleMask.rawValue) full=\(self.styleMask.contains(.fullSizeContentView)) transparent=\(self.titlebarAppearsTransparent) visibility=\(self.titleVisibility.rawValue) frame=\(self.frame) content=\(self.contentView?.frame ?? .zero) layout=\(self.contentLayoutRect)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {

@@ -109,6 +109,8 @@ fn load_plugin_in_app_path(dll_name: &str) -> Result<Library, LibError> {
 /// Return true if the app should continue running with UI(possibly Flutter), false if the app should exit.
 /// On macOS, command-only paths exit here because the Swift caller ignores
 /// the return value; update failures must therefore use a non-zero exit status.
+/// The custom client's `--server` process returns false without exiting, so the
+/// Swift runner keeps NSApplication alive without starting the Flutter UI.
 #[cfg(not(windows))]
 #[no_mangle]
 pub extern "C" fn rustdesk_core_main() -> bool {
@@ -133,7 +135,14 @@ pub extern "C" fn rustdesk_core_main() -> bool {
         }
         None => {
             #[cfg(target_os = "macos")]
-            std::process::exit(CORE_MAIN_EXIT_SUCCESS);
+            {
+                if crate::common::is_server()
+                    && LocalConfig::get_option("custom-ui").trim() != "N"
+                {
+                    return false;
+                }
+                std::process::exit(CORE_MAIN_EXIT_SUCCESS);
+            }
         }
     }
     #[cfg(not(target_os = "macos"))]

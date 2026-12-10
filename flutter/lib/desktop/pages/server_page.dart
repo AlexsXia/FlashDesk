@@ -373,7 +373,7 @@ Widget buildConnectionCard(Client client) {
                 client.type_() == ClientType.terminal ||
                 client.disconnected
             ? Offstage()
-            : _PrivilegeBoard(client: client),
+            : PrivilegeBoard(client: client),
         Expanded(
           child: Align(
             alignment: Alignment.bottomCenter,
@@ -613,16 +613,16 @@ class _CmHeaderState extends State<_CmHeader>
   }
 }
 
-class _PrivilegeBoard extends StatefulWidget {
+class PrivilegeBoard extends StatefulWidget {
   final Client client;
 
-  const _PrivilegeBoard({Key? key, required this.client}) : super(key: key);
+  const PrivilegeBoard({Key? key, required this.client}) : super(key: key);
 
   @override
-  State<StatefulWidget> createState() => _PrivilegeBoardState();
+  State<StatefulWidget> createState() => PrivilegeBoardState();
 }
 
-class _PrivilegeBoardState extends State<_PrivilegeBoard> {
+class PrivilegeBoardState extends State<PrivilegeBoard> {
   late final client = widget.client;
   Widget buildPermissionIcon(bool enabled, IconData iconData,
       Function(bool)? onTap, String tooltipText,

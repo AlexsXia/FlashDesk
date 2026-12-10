@@ -358,6 +358,10 @@ extension StringExtension on String {
 
 const Size kConnectionManagerWindowSizeClosedChat = Size(300, 490);
 const Size kConnectionManagerWindowSizeOpenChat = Size(700, 490);
+// The controlled side shows a small capsule instead of the CM window; tapping
+// it expands a compact permission panel.
+const Size kCmCapsuleWindowSize = Size(248, 48);
+const Size kCmCapsulePanelSize = Size(300, 400);
 // Tabbar transition duration, now we remove the duration
 const Duration kTabTransitionDuration = Duration.zero;
 const double kEmptyMarginTop = 50;

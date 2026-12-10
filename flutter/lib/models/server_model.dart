@@ -588,8 +588,9 @@ class ServerModel with ChangeNotifier {
     Future.delayed(Duration.zero, () async {
       if (!hideCm) windowOnTop(null);
     });
-    // Only do the hidden task when on Desktop.
-    if (client.authorized && isDesktop) {
+    // The CM window is an always-visible capsule that must not vanish after a
+    // connection is accepted; only the main window minimizes itself here.
+    if (client.authorized && isDesktop && desktopType != DesktopType.cm) {
       cmHiddenTimer = Timer(const Duration(seconds: 3), () {
         if (!hideCm) windowManager.minimize();
         cmHiddenTimer = null;

@@ -31,6 +31,7 @@ import 'mobile/pages/home_page.dart';
 import 'mobile/pages/server_page.dart';
 import 'mobile/widgets/deploy_dialog.dart';
 import 'models/platform_model.dart';
+import 'utils/platform_channel.dart';
 
 /// Basic window and launch properties.
 int? kWindowId;
@@ -322,24 +323,38 @@ bool _isCmReadyToShow = false;
 showCmWindow({bool isStartup = false}) async {
   if (isStartup) {
     WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
-        size: kCmCapsuleWindowSize, alwaysOnTop: true);
+        size: kCmCapsuleWindowSize,
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        windowButtonVisibility: false);
     await windowManager.waitUntilReadyToShow(windowOptions, null);
     bind.mainHideDock();
+    if (isMacOS) {
+      await RdPlatformChannel.instance.makeCmWindowBorderless();
+      await windowManager.setHasShadow(false);
+    }
     await Future.wait([
       windowManager.show(),
       windowManager.focus(),
       windowManager.setOpacity(1)
     ]);
     // ensure initial window size to be changed
-    await resizeCmCapsuleWindow(kCmCapsuleWindowSize);
+    await resizeCmCapsuleWindow(cmCapsuleDesiredSize.value);
     _isCmReadyToShow = true;
   } else if (_isCmReadyToShow) {
     if (await windowManager.getOpacity() != 1) {
       await windowManager.setOpacity(1);
       await windowManager.focus();
       await windowManager.minimize(); //needed
-      cmCapsuleExpanded.value = false;
-      await resizeCmCapsuleWindow(kCmCapsuleWindowSize);
+      final hasPending =
+          gFFI.serverModel.clients.any((c) => !c.authorized && !c.disconnected);
+      if (!hasPending) {
+        cmCapsuleExpanded.value = false;
+        cmCapsuleDesiredSize.value = kCmCapsuleWindowSize;
+        await resizeCmCapsuleWindow(kCmCapsuleWindowSize);
+      } else {
+        await resizeCmCapsuleWindow(cmCapsuleDesiredSize.value);
+      }
       windowOnTop(null);
     }
   }
@@ -348,10 +363,16 @@ showCmWindow({bool isStartup = false}) async {
 hideCmWindow({bool isStartup = false}) async {
   if (isStartup) {
     WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
-        size: kCmCapsuleWindowSize);
+        size: kCmCapsuleWindowSize,
+        skipTaskbar: true,
+        windowButtonVisibility: false);
     windowManager.setOpacity(0);
     await windowManager.waitUntilReadyToShow(windowOptions, null);
     bind.mainHideDock();
+    if (isMacOS) {
+      await RdPlatformChannel.instance.makeCmWindowBorderless();
+      await windowManager.setHasShadow(false);
+    }
     await windowManager.minimize();
     await windowManager.hide();
     _isCmReadyToShow = true;
@@ -417,7 +438,9 @@ WindowOptions getHiddenTitleBarWindowOptions(
     {bool isMainWindow = false,
     Size? size,
     bool center = false,
-    bool? alwaysOnTop}) {
+    bool? alwaysOnTop,
+    bool skipTaskbar = false,
+    bool windowButtonVisibility = true}) {
   var defaultTitleBarStyle = TitleBarStyle.hidden;
   // we do not hide titlebar on win7 because of the frame overflow.
   if (kUseCompatibleUiMode) {
@@ -427,9 +450,10 @@ WindowOptions getHiddenTitleBarWindowOptions(
     size: size,
     center: center,
     backgroundColor: (isMacOS && isMainWindow) ? null : Colors.transparent,
-    skipTaskbar: false,
+    skipTaskbar: skipTaskbar,
     titleBarStyle: defaultTitleBarStyle,
     alwaysOnTop: alwaysOnTop,
+    windowButtonVisibility: windowButtonVisibility,
   );
 }
 

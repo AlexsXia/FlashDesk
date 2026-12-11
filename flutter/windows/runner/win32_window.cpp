@@ -77,6 +77,36 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
   }
 }
 
+// |GetDpiForWindow| needs Windows 10 1607; load it dynamically and fall back
+// to the system DPI on older systems.
+UINT GetWindowDpi(HWND window) {
+  using GetDpiForWindowFn = UINT(WINAPI*)(HWND);
+  static GetDpiForWindowFn get_dpi_for_window = []() -> GetDpiForWindowFn {
+    HMODULE user32_module = ::LoadLibraryA("User32.dll");
+    if (user32_module == nullptr) {
+      return nullptr;
+    }
+    return reinterpret_cast<GetDpiForWindowFn>(
+        ::GetProcAddress(user32_module, "GetDpiForWindow"));
+  }();
+  if (get_dpi_for_window != nullptr) {
+    const UINT dpi = get_dpi_for_window(window);
+    if (dpi > 0) {
+      return dpi;
+    }
+  }
+  HDC hdc = ::GetDC(nullptr);
+  UINT dpi = 96;
+  if (hdc != nullptr) {
+    const int system_dpi = ::GetDeviceCaps(hdc, LOGPIXELSY);
+    ::ReleaseDC(nullptr, hdc);
+    if (system_dpi > 0) {
+      dpi = static_cast<UINT>(system_dpi);
+    }
+  }
+  return dpi;
+}
+
 }  // namespace
 
 // Manages the Win32Window's window class registration.
@@ -160,8 +190,10 @@ Win32Window::~Win32Window() {
 
 bool Win32Window::CreateAndShow(const std::wstring& title,
                                 const Point& origin,
-                                const Size& size, bool showOnTaskBar) {
+                                const Size& size, bool showOnTaskBar,
+                                bool popup) {
   Destroy();
+  popup_ = popup;
 
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
@@ -172,14 +204,39 @@ bool Win32Window::CreateAndShow(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
-  HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+  // The connection manager capsule is a borderless popup, not an app window:
+  // no title bar, not in the taskbar or the Alt-Tab switcher.
+  const DWORD style = popup
+                          ? (WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS)
+                          : WS_OVERLAPPEDWINDOW;
+  const DWORD ex_style = popup ? WS_EX_TOOLWINDOW : 0;
+  HWND window = CreateWindowEx(
+      ex_style, window_class, title.c_str(), style,
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
       Scale(size.width, scale_factor), Scale(size.height, scale_factor),
       nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
+  }
+
+  if (popup) {
+    ApplyRoundedRegion();
+    // Windows 11: the window region already defines the shape, keep DWM from
+    // rounding the frame with its own radius on top of it.
+    HMODULE dwmapi_module = ::LoadLibraryW(L"dwmapi.dll");
+    if (dwmapi_module != nullptr) {
+      auto set_window_attribute =
+          reinterpret_cast<HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD)>(
+              ::GetProcAddress(dwmapi_module, "DwmSetWindowAttribute"));
+      if (set_window_attribute != nullptr) {
+        const int corner_preference_attribute = 33;  // DWMWA_WINDOW_CORNER_PREFERENCE
+        const int do_not_round = 1;                  // DWMWCP_DONOTROUND
+        set_window_attribute(window, corner_preference_attribute, &do_not_round,
+                             sizeof(do_not_round));
+      }
+      ::FreeLibrary(dwmapi_module);
+    }
   }
 
   if (!showOnTaskBar) {
@@ -269,6 +326,9 @@ Win32Window::MessageHandler(HWND hwnd,
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, TRUE);
       }
+      if (popup_) {
+        ApplyRoundedRegion();
+      }
       return 0;
     }
 
@@ -314,6 +374,35 @@ RECT Win32Window::GetClientArea() {
   RECT frame;
   GetClientRect(window_handle_, &frame);
   return frame;
+}
+
+void Win32Window::ApplyRoundedRegion() {
+  if (window_handle_ == nullptr) {
+    return;
+  }
+  RECT rect;
+  ::GetWindowRect(window_handle_, &rect);
+  const int width = rect.right - rect.left;
+  const int height = rect.bottom - rect.top;
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  const UINT dpi = GetWindowDpi(window_handle_);
+  const double scale_factor = dpi / 96.0;
+  // Match the Flutter card's corner radius: 20 logical pixels for the
+  // expanded capsule, clamped to half the height for the 32-high pill (16).
+  int radius = static_cast<int>(20 * scale_factor);
+  if (radius > height / 2) {
+    radius = height / 2;
+  }
+  HRGN region = ::CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2,
+                                     radius * 2);
+  if (region == nullptr || !::SetWindowRgn(window_handle_, region, TRUE)) {
+    // On success the window owns the region and frees it when replaced.
+    if (region != nullptr) {
+      ::DeleteObject(region);
+    }
+  }
 }
 
 HWND Win32Window::GetHandle() {

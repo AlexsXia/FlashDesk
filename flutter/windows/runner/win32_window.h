@@ -37,7 +37,8 @@ class Win32Window {
   bool CreateAndShow(const std::wstring& title,
                      const Point& origin,
                      const Size& size,
-                     bool showOnTaskBar = true);
+                     bool showOnTaskBar = true,
+                     bool popup = false);
 
   // Release OS resources associated with window.
   void Destroy();
@@ -87,7 +88,15 @@ class Win32Window {
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
+  // Clips a popup window to a rounded rectangle so its corners stay
+  // transparent, matching the Flutter card drawn inside it.
+  void ApplyRoundedRegion();
+
   bool quit_on_close_ = false;
+
+  // The connection manager capsule: a frameless popup that needs the rounded
+  // window region maintained on every resize.
+  bool popup_ = false;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

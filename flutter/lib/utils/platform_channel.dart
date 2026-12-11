@@ -50,4 +50,10 @@ class RdPlatformChannel {
     return _hostMethodChannel
         .invokeMethod("setDockIconVisible", {"visible": visible});
   }
+
+  /// Strip the native window frame so the CM capsule shows no window border.
+  Future<void> makeCmWindowBorderless() {
+    assert(isMacOS);
+    return _hostMethodChannel.invokeMethod("makeCmWindowBorderless");
+  }
 }

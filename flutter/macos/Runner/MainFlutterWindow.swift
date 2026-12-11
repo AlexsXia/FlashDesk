@@ -42,6 +42,14 @@ class MainFlutterWindow: NSWindow {
         CommandLine.arguments.contains("--server")
     }
 
+    // A borderless window cannot become key unless it says so; the CM capsule
+    // needs key status for hover tracking while it is borderless.
+    private var forceCanBecomeKey = false
+
+    override public var canBecomeKey: Bool {
+        forceCanBecomeKey || super.canBecomeKey
+    }
+
     private static let fullscreenWorkAreaSizes = NSMapTable<NSWindow, NSValue>(
         keyOptions: [.weakMemory, .objectPointerPersonality],
         valueOptions: .strongMemory
@@ -254,6 +262,29 @@ class MainFlutterWindow: NSWindow {
                     let arg = call.arguments as? [String: Any]
                     let visible = arg?["visible"] as? Bool ?? true
                     _ = NSApplication.shared.setActivationPolicy(visible ? .regular : .accessory)
+                    result(nil)
+                case "makeCmWindowBorderless":
+                    guard let window = registrar.view?.window else {
+                        result(FlutterError(code: "no_window", message: nil, details: nil))
+                        return
+                    }
+                    self.forceCanBecomeKey = true
+                    window.styleMask = [.borderless]
+                    window.backgroundColor = .clear
+                    window.isOpaque = false
+                    window.hasShadow = false
+                    window.isMovableByWindowBackground = false
+                    window.invalidateShadow()
+                    // Flutter draws an opaque black surface behind the rounded
+                    // card; clip it to the card radius so the window corners
+                    // stay transparent.
+                    if let view = window.contentView {
+                        view.wantsLayer = true
+                        view.layer?.isOpaque = false
+                        view.layer?.masksToBounds = true
+                        view.layer?.cornerRadius = 20
+                        view.layer?.backgroundColor = NSColor.clear.cgColor
+                    }
                     result(nil)
                 case "canRecordAudio":
                     switch AVCaptureDevice.authorizationStatus(for: .audio) {

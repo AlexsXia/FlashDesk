@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart' show translate;
 
 import '../xia_keymap.dart';
+import 'xia_keymap_wheel.dart';
 
 const _kBg = Color(0xFF0E0E10);
 const _kPanel = Color(0xFF1C1C1E);
@@ -44,6 +45,9 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
   late _PickTab _tab;
   bool _numeric = false;
 
+  /// 轮盘编辑时正在设置的方向（上、左、下、右）。
+  int _wheelSlot = 0;
+
   @override
   void initState() {
     super.initState();
@@ -74,7 +78,7 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
       case XiaKeyKind.action:
         return _action.isNotEmpty;
       case XiaKeyKind.joystick:
-        return _keys.length == 4;
+        return _keys.length == 4 && _keys.every((key) => key.isNotEmpty);
     }
   }
 
@@ -94,6 +98,13 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
 
   void _tapKey(String key) {
     setState(() {
+      if (_kind == XiaKeyKind.joystick) {
+        while (_keys.length < 4) {
+          _keys.add('');
+        }
+        _keys[_wheelSlot] = key;
+        return;
+      }
       if (_kind != XiaKeyKind.keys) {
         _resetBinding();
         _kind = XiaKeyKind.keys;
@@ -108,6 +119,14 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
         _keys.add(key);
       }
     });
+  }
+
+  bool _isKeySelected(String key) {
+    if (_kind == XiaKeyKind.keys) return _keys.contains(key);
+    if (_kind == XiaKeyKind.joystick) {
+      return _wheelSlot < _keys.length && _keys[_wheelSlot] == key;
+    }
+    return false;
   }
 
   void _selectMouse(String mouse) {
@@ -139,6 +158,7 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
       _resetBinding();
       _kind = XiaKeyKind.joystick;
       _keys = List.of(keys);
+      _wheelSlot = 0;
     });
   }
 
@@ -266,6 +286,17 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
         if (_keys.length < 4) _slotPlaceholder(),
       ];
     }
+    if (_kind == XiaKeyKind.joystick) {
+      const arrows = ['↑', '←', '↓', '→'];
+      return [
+        for (var i = 0; i < 4; i++)
+          _slotChip(
+            '${arrows[i]} ${i < _keys.length && _keys[i].isNotEmpty ? xiaKeyLabel(_keys[i]) : '—'}',
+            () => setState(() => _wheelSlot = i),
+            selected: _wheelSlot == i,
+          ),
+      ];
+    }
     final String label;
     switch (_kind) {
       case XiaKeyKind.mouse:
@@ -275,14 +306,13 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
       case XiaKeyKind.action:
         label = _action == 'hide' ? translate('Hide all keys') : translate('Keyboard input');
       case XiaKeyKind.joystick:
-        label = translate('Joystick {${_keys.map(xiaKeyLabel).join('/')}}');
       case XiaKeyKind.keys:
         label = '';
     }
     return [_slotChip(label, _clear)];
   }
 
-  Widget _slotChip(String label, VoidCallback onTap) {
+  Widget _slotChip(String label, VoidCallback onTap, {bool selected = false}) {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: InkWell(
@@ -294,7 +324,7 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: _kCap,
+            color: selected ? _kCapHi : _kCap,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Text(label,
@@ -527,7 +557,7 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
   }
 
   Widget _key(String label, String key, {double w = 38, double h = 44}) {
-    final selected = _kind == XiaKeyKind.keys && _keys.contains(key);
+    final selected = _isKeySelected(key);
     return Padding(
       padding: const EdgeInsets.all(2),
       child: InkWell(
@@ -562,21 +592,8 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
             spacing: 24,
             runSpacing: 16,
             children: [
-              _dPad('↑', 'VK_UP', '←', 'VK_LEFT', '↓', 'VK_DOWN', '→',
-                  'VK_RIGHT'),
-              _dPad('W', 'VK_W', 'A', 'VK_A', 'S', 'VK_S', 'D', 'VK_D'),
-            ],
-          ),
-          const SizedBox(height: 22),
-          _SectionTitle(translate('Joystick (drag to steer)')),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _joystickTile(
-                  translate('WASD joystick'), const ['VK_W', 'VK_A', 'VK_S', 'VK_D']),
-              _joystickTile(translate('Arrow-key joystick'),
-                  const ['VK_UP', 'VK_LEFT', 'VK_DOWN', 'VK_RIGHT']),
+              _wheelTile(const ['VK_W', 'VK_A', 'VK_S', 'VK_D']),
+              _wheelTile(const ['VK_UP', 'VK_LEFT', 'VK_DOWN', 'VK_RIGHT']),
             ],
           ),
           const SizedBox(height: 22),
@@ -607,35 +624,23 @@ class _XiaKeyPickerPageState extends State<XiaKeyPickerPage> {
     );
   }
 
-  Widget _dPad(String upLabel, String upKey, String leftLabel, String leftKey,
-      String downLabel, String downKey, String rightLabel, String rightKey) {
+  /// 整个转盘作为一个选项：点一下就把整个轮盘放到主屏，而不是逐个方向键添加。
+  Widget _wheelTile(List<String> keys) {
+    final selected =
+        _kind == XiaKeyKind.joystick && _keys.join(',') == keys.join(',');
     return SizedBox(
-      width: 190,
-      height: 174,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: 158,
-            height: 158,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0x33FFFFFF)),
-            ),
-          ),
-          Positioned(top: 0, child: _key(upLabel, upKey, w: 52, h: 52)),
-          Positioned(left: 0, child: _key(leftLabel, leftKey, w: 52, h: 52)),
-          Positioned(bottom: 0, child: _key(downLabel, downKey, w: 52, h: 52)),
-          Positioned(right: 0, child: _key(rightLabel, rightKey, w: 52, h: 52)),
-        ],
+      width: 180,
+      height: 180,
+      child: InkWell(
+        onTap: () => _selectJoystick(keys),
+        customBorder: const CircleBorder(),
+        child: XiaKeyWheel(
+          labels: [for (final key in keys) xiaKeyLabel(key)],
+          active: selected,
+          selected: selected,
+        ),
       ),
     );
-  }
-
-  Widget _joystickTile(String label, List<String> keys) {
-    final selected = _kind == XiaKeyKind.joystick &&
-        _keys.join(',') == keys.join(',');
-    return _choiceTile(label, selected, () => _selectJoystick(keys));
   }
 
   Widget _mouseTile(String label, String mouse) {

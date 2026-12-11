@@ -1219,5 +1219,13 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Update all devices", ""),
         ("Updating", ""),
         ("No devices can be updated", ""),
+        ("Button size", ""),
+        ("Delete wheel", ""),
+        ("Edit wheel keys", ""),
+        ("Fixed position", ""),
+        ("Free joystick (left half of screen)", ""),
+        ("Opacity", ""),
+        ("Wheel position", ""),
+        ("Wheel settings", ""),
     ].iter().cloned().collect();
 }

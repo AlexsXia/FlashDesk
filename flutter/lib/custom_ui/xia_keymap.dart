@@ -28,6 +28,8 @@ class XiaKeyButton {
     required this.x,
     required this.y,
     this.size = 54,
+    this.opacity = 1.0,
+    this.free = false,
   });
 
   /// 自定义名称；为空时按绑定内容自动显示（如 W、Ctrl+1、左键）。
@@ -49,6 +51,12 @@ class XiaKeyButton {
   double x;
   double y;
   double size;
+
+  /// 整个按键（轮盘）的不透明度，0.2~1。
+  double opacity;
+
+  /// 轮盘自由模式：不固定显示，触摸左半屏任意位置时在触点处唤起。
+  bool free;
 
   bool get isValid {
     switch (kind) {
@@ -77,7 +85,7 @@ class XiaKeyButton {
       case XiaKeyKind.action:
         return action == 'hide' ? translate('Hide keys') : translate('Keyboard input');
       case XiaKeyKind.joystick:
-        return translate('Joystick');
+        return translate('Wheel');
     }
   }
 
@@ -91,6 +99,8 @@ class XiaKeyButton {
         'x': x,
         'y': y,
         'size': size,
+        if (opacity != 1.0) 'opacity': opacity,
+        if (free) 'free': true,
       };
 
   static XiaKeyButton? fromJson(Object? value) {
@@ -98,6 +108,10 @@ class XiaKeyButton {
     final x = (value['x'] as num? ?? 0.5).toDouble();
     final y = (value['y'] as num? ?? 0.5).toDouble();
     final size = (value['size'] as num? ?? 54).toDouble();
+    final opacity = value['opacity'] is num
+        ? (value['opacity'] as num).toDouble().clamp(0.2, 1.0).toDouble()
+        : 1.0;
+    final free = value['free'] == true;
     final label = value['label'] is String ? value['label'] as String : '';
     final kindName = value['kind'];
     if (kindName is String) {
@@ -121,6 +135,8 @@ class XiaKeyButton {
         x: x,
         y: y,
         size: size,
+        opacity: opacity,
+        free: free,
       );
       return button.isValid ? button : null;
     }
@@ -147,6 +163,8 @@ class XiaKeyButton {
         x: x,
         y: y,
         size: size,
+        opacity: opacity,
+        free: free,
       );
 }
 

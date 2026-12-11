@@ -1219,5 +1219,13 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Update all devices", "全部更新"),
         ("Updating", "正在更新"),
         ("No devices can be updated", "没有可更新的设备"),
+        ("Button size", "按键大小"),
+        ("Delete wheel", "删除轮盘"),
+        ("Edit wheel keys", "编辑轮盘按键"),
+        ("Fixed position", "固定位置"),
+        ("Free joystick (left half of screen)", "自由摇杆（左半屏触发）"),
+        ("Opacity", "不透明度"),
+        ("Wheel position", "轮盘位置"),
+        ("Wheel settings", "轮盘设置"),
     ].iter().cloned().collect();
 }

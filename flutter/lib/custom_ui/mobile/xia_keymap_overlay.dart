@@ -9,11 +9,40 @@ import 'package:flutter_hbb/models/model.dart';
 import '../xia_defaults.dart';
 import '../xia_keymap.dart';
 import '../widgets/xia_feedback.dart';
+import 'xia_keymap_wheel.dart';
 
 const _kSheetBg = Color(0xFF2C2C2E);
 const _kRowBg = Color(0xFF3A3A3C);
 const _kMuted = Color(0xFFAEAEB2);
 const _kBlue = Color(0xFF3B6BF6);
+
+/// 摇杆死区：偏离圆心不足这个比例时不算方向。
+const double _kWheelDeadZone = 0.25;
+
+/// 手指位置相对圆心的偏移，超出半径时收敛到圆边上。
+Offset _wheelKnob(Offset local, Offset center, double radius) {
+  var offset = local - center;
+  final distance = offset.distance;
+  if (distance > radius && distance > 0) {
+    offset = offset * (radius / distance);
+  }
+  return offset;
+}
+
+/// 根据手指相对圆心的位置，得出应同时按下的方向键（上、左、下、右）。
+Set<String> _wheelKeysAt(
+    Offset local, Offset center, double radius, List<String> keys) {
+  final wanted = <String>{};
+  if (keys.length < 4 || radius <= 0) return wanted;
+  final offset = _wheelKnob(local, center, radius);
+  final nx = offset.dx / radius;
+  final ny = offset.dy / radius;
+  if (ny < -_kWheelDeadZone) wanted.add(keys[0]);
+  if (nx < -_kWheelDeadZone) wanted.add(keys[1]);
+  if (ny > _kWheelDeadZone) wanted.add(keys[2]);
+  if (nx > _kWheelDeadZone) wanted.add(keys[3]);
+  return wanted;
+}
 
 /// 叠加在远控画面上的按键方案：按住按钮即向电脑发送对应按键。
 class XiaKeymapOverlay extends StatelessWidget {
@@ -28,6 +57,16 @@ class XiaKeymapOverlay extends StatelessWidget {
     final profile = xiaActiveKeyProfile();
     if (profile == null) return const SizedBox.shrink();
     final hidden = xiaKeymapHidden.value;
+    XiaKeyButton? freeWheel;
+    if (!hidden) {
+      for (final button in profile.keys) {
+        if (button.kind == XiaKeyKind.joystick && button.free) {
+          freeWheel = button;
+          break;
+        }
+      }
+    }
+    final free = freeWheel;
     final buttons = hidden
         ? profile.keys
             .where((button) =>
@@ -37,8 +76,11 @@ class XiaKeymapOverlay extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) => Stack(
         children: [
+          if (free != null)
+            Positioned.fill(child: _FreeJoystickArea(ffi: ffi, button: free)),
           for (final button in buttons)
-            _positionedButton(constraints, button),
+            if (!(button.kind == XiaKeyKind.joystick && button.free))
+              _positionedButton(constraints, button),
         ],
       ),
     );
@@ -47,7 +89,7 @@ class XiaKeymapOverlay extends StatelessWidget {
   Widget _positionedButton(BoxConstraints constraints, XiaKeyButton button) {
     final isJoystick = button.kind == XiaKeyKind.joystick;
     final size = button.size
-        .clamp(isJoystick ? 96.0 : 36.0, isJoystick ? 160.0 : 80.0)
+        .clamp(isJoystick ? 96.0 : 36.0, isJoystick ? 200.0 : 80.0)
         .toDouble();
     final maxX = (constraints.maxWidth - size).clamp(0.0, double.infinity);
     final maxY = (constraints.maxHeight - size).clamp(0.0, double.infinity);
@@ -58,13 +100,16 @@ class XiaKeymapOverlay extends StatelessWidget {
       top: top,
       width: size,
       height: size,
-      child: isJoystick
-          ? _JoystickButton(ffi: ffi, button: button)
-          : _KeyHoldButton(
-              ffi: ffi,
-              button: button,
-              onKeyboardInput: onKeyboardInput,
-            ),
+      child: Opacity(
+        opacity: button.opacity.clamp(0.2, 1.0).toDouble(),
+        child: isJoystick
+            ? _JoystickButton(ffi: ffi, button: button)
+            : _KeyHoldButton(
+                ffi: ffi,
+                button: button,
+                onKeyboardInput: onKeyboardInput,
+              ),
+      ),
     );
   }
 }
@@ -224,8 +269,6 @@ class _JoystickButton extends StatefulWidget {
 }
 
 class _JoystickButtonState extends State<_JoystickButton> {
-  static const _deadZone = 0.25;
-
   final Set<String> _pressed = {};
   Offset _knob = Offset.zero;
   bool _active = false;
@@ -235,16 +278,8 @@ class _JoystickButtonState extends State<_JoystickButton> {
 
   void _update(Offset local, Size size) {
     final radius = size.shortestSide / 2;
-    var offset = local - Offset(size.width / 2, size.height / 2);
-    final distance = offset.distance;
-    if (distance > radius) offset = offset * (radius / distance);
-    final nx = offset.dx / radius;
-    final ny = offset.dy / radius;
-    final wanted = <String>{};
-    if (ny < -_deadZone) wanted.add(_keys[0]);
-    if (nx < -_deadZone) wanted.add(_keys[1]);
-    if (ny > _deadZone) wanted.add(_keys[2]);
-    if (nx > _deadZone) wanted.add(_keys[3]);
+    final center = Offset(size.width / 2, size.height / 2);
+    final wanted = _wheelKeysAt(local, center, radius, _keys);
     for (final key in _pressed.difference(wanted).toList()) {
       widget.ffi.inputModel.inputKey(key, down: false, press: false);
       _pressed.remove(key);
@@ -253,7 +288,7 @@ class _JoystickButtonState extends State<_JoystickButton> {
       widget.ffi.inputModel.inputKey(key, down: true, press: false);
       _pressed.add(key);
     }
-    setState(() => _knob = offset);
+    setState(() => _knob = _wheelKnob(local, center, radius));
   }
 
   void _releaseKeys() {
@@ -292,7 +327,6 @@ class _JoystickButtonState extends State<_JoystickButton> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final size = constraints.biggest;
-          final radius = size.shortestSide / 2;
           return Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: (event) {
@@ -304,36 +338,158 @@ class _JoystickButtonState extends State<_JoystickButton> {
             },
             onPointerUp: (_) => _end(),
             onPointerCancel: (_) => _end(),
-            child: Container(
-              decoration: BoxDecoration(
-                color: _active
-                    ? const Color(0xCC3B6BF6)
-                    : const Color(0x73000000),
-                shape: BoxShape.circle,
-                border: Border.all(
-                    color: const Color(0xB3FFFFFF), width: 1.2),
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Icon(Icons.open_with,
-                      size: radius * 0.9, color: const Color(0x66FFFFFF)),
-                  Transform.translate(
-                    offset: _knob,
-                    child: Container(
-                      width: radius * 0.7,
-                      height: radius * 0.7,
-                      decoration: const BoxDecoration(
-                        color: Color(0xCCFFFFFF),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            child: XiaKeyWheel(
+              labels: [for (final key in _keys) xiaKeyLabel(key)],
+              knob: _knob,
+              active: _active,
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// 自由摇杆：轮盘不固定显示，触摸左半屏任意位置时在触点处唤起，
+/// 拖动方向即按下对应方向键，松手释放。
+class _FreeJoystickArea extends StatefulWidget {
+  const _FreeJoystickArea({required this.ffi, required this.button});
+
+  final FFI ffi;
+  final XiaKeyButton button;
+
+  @override
+  State<_FreeJoystickArea> createState() => _FreeJoystickAreaState();
+}
+
+class _FreeJoystickAreaState extends State<_FreeJoystickArea> {
+  final Set<String> _pressed = {};
+  int? _pointer;
+  Offset? _center;
+  Offset _knob = Offset.zero;
+
+  double get _size => widget.button.size.clamp(96.0, 200.0).toDouble();
+
+  void _release() {
+    for (final key in _pressed.toList()) {
+      widget.ffi.inputModel.inputKey(key, down: false, press: false);
+    }
+    _pressed.clear();
+  }
+
+  void _down(PointerDownEvent event) {
+    if (_pointer != null) return;
+    _pointer = event.pointer;
+    setState(() {
+      _center = event.localPosition;
+      _knob = Offset.zero;
+    });
+  }
+
+  void _move(PointerMoveEvent event) {
+    final center = _center;
+    if (_pointer != event.pointer || center == null) return;
+    final radius = _size / 2;
+    final wanted =
+        _wheelKeysAt(event.localPosition, center, radius, widget.button.keys);
+    for (final key in _pressed.difference(wanted).toList()) {
+      widget.ffi.inputModel.inputKey(key, down: false, press: false);
+      _pressed.remove(key);
+    }
+    for (final key in wanted.difference(_pressed)) {
+      widget.ffi.inputModel.inputKey(key, down: true, press: false);
+      _pressed.add(key);
+    }
+    setState(() => _knob = _wheelKnob(event.localPosition, center, radius));
+  }
+
+  void _up(PointerUpEvent event) {
+    if (_pointer != event.pointer) return;
+    _finish();
+  }
+
+  void _cancel(PointerCancelEvent event) {
+    if (_pointer != event.pointer) return;
+    _finish();
+  }
+
+  void _finish() {
+    _release();
+    _pointer = null;
+    setState(() {
+      _center = null;
+      _knob = Offset.zero;
+    });
+  }
+
+  @override
+  void dispose() {
+    _release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: 0.5,
+        heightFactor: 1,
+        child: RawGestureDetector(
+          // 左半屏归摇杆使用，优先于远控画面的触摸手势。
+          gestures: <Type, GestureRecognizerFactory>{
+            EagerGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+              () => EagerGestureRecognizer(),
+              (recognizer) {},
+            ),
+          },
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final center = _center;
+              final left = center == null
+                  ? 0.0
+                  : (center.dx - _size / 2).clamp(0.0,
+                      (constraints.maxWidth - _size).clamp(0.0, double.infinity));
+              final top = center == null
+                  ? 0.0
+                  : (center.dy - _size / 2).clamp(0.0,
+                      (constraints.maxHeight - _size).clamp(0.0, double.infinity));
+              return Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: _down,
+                onPointerMove: _move,
+                onPointerUp: _up,
+                onPointerCancel: _cancel,
+                child: Stack(
+                  children: [
+                    if (center != null)
+                      Positioned(
+                        left: left.toDouble(),
+                        top: top.toDouble(),
+                        width: _size,
+                        height: _size,
+                        child: IgnorePointer(
+                          child: Opacity(
+                            opacity:
+                                widget.button.opacity.clamp(0.2, 1.0).toDouble(),
+                            child: XiaKeyWheel(
+                              labels: [
+                                for (final key in widget.button.keys)
+                                  xiaKeyLabel(key)
+                              ],
+                              knob: _knob,
+                              active: true,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }

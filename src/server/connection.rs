@@ -4870,6 +4870,7 @@ impl Connection {
             if displays.is_empty() {
                 return;
             }
+            #[cfg(target_os = "macos")]
             self.retina.set_displays(&displays);
             let display_idx = self.display_idx.min(displays.len() - 1);
             self.display_idx = display_idx;

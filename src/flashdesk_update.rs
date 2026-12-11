@@ -33,7 +33,7 @@ use base::config::keys;
 
 /// Release version of this build, compared with the manifest's version.
 /// Keep in sync with `VERSION` in `.github/workflows/flashdesk-build.yml`.
-pub const RELEASE_VERSION: &str = "1.0.16";
+pub const RELEASE_VERSION: &str = "1.0.17";
 
 const UPDATE_PUBLIC_KEY: [u8; 32] = [
     243, 10, 36, 83, 64, 217, 147, 143, 19, 223, 140, 94, 38, 88, 233, 218, 251, 102, 216, 0, 116,

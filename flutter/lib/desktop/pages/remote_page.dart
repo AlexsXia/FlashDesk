@@ -839,13 +839,15 @@ class _RemotePageState extends State<RemotePage>
               top: 0,
               left: 0,
               right: 0,
-              child: Obx(
-                () => ValueListenableBuilder<Offset>(
+              child: Obx(() {
+                // Obx requires an Rx read in its own builder; keep it outside
+                // the ValueListenableBuilder that only tracks the offset.
+                final fullscreen = stateGlobal.fullscreen.isTrue;
+                return ValueListenableBuilder<Offset>(
                   valueListenable: _xiaCapsuleOffset,
                   builder: (context, offset, _) => Padding(
                     padding: EdgeInsets.only(
-                        top: (stateGlobal.fullscreen.isTrue ? 10 : 8) +
-                            offset.dy),
+                        top: (fullscreen ? 10 : 8) + offset.dy),
                     child: Center(
                       child: Transform.translate(
                         offset: Offset(offset.dx, 0),
@@ -859,8 +861,8 @@ class _RemotePageState extends State<RemotePage>
                       ),
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
             ),
         ],
       );

@@ -829,6 +829,33 @@ message MessageQuery {
   int32 switch_display = 1;
 }
 
+message WindowInfo {
+  uint32 id = 1;
+  sint32 pid = 2;
+  string title = 3;
+  string app_name = 4;
+  sint32 x = 5;
+  sint32 y = 6;
+  int32 width = 7;
+  int32 height = 8;
+}
+
+message WindowList {
+  repeated WindowInfo windows = 1;
+  uint32 current_window_id = 2;
+}
+
+message WindowModeRequest {
+  uint32 window_id = 1;
+}
+
+message WindowMode {
+  bool enabled = 1;
+  uint32 window_id = 2;
+  string title = 3;
+  string app_name = 4;
+}
+
 message Misc {
   oneof union {
     ChatMessage chat_message = 4;
@@ -874,6 +901,11 @@ message Misc {
     uint64 request_cursor_data = 39;
     bool shutdown_remote_device = 40;
     DropFilesAtPoint drop_files_at_point = 41;
+    bool request_window_list = 42;
+    WindowList window_list = 43;
+    WindowModeRequest enter_window_mode = 44;
+    bool exit_window_mode = 45;
+    WindowMode window_mode = 46;
   }
 }
 

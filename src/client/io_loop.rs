@@ -2353,6 +2353,12 @@ impl<T: InvokeUiSession> Remote<T> {
                             );
                         }
                     }
+                    Some(misc::Union::WindowList(list)) => {
+                        self.handler.handle_peer_window_list(&list);
+                    }
+                    Some(misc::Union::WindowMode(mode)) => {
+                        self.handler.handle_peer_window_mode(&mode);
+                    }
                     Some(misc::Union::CloseReason(c)) => {
                         self.sent_close_reason = true; // The controlled end will close, no need to send close reason
                         self.handler.msgbox("error", "Connection Error", &c, "");

@@ -22,6 +22,8 @@ use crate::{
     },
     display_service, ipc, privacy_mode, video_service, VERSION,
 };
+#[cfg(target_os = "macos")]
+use crate::platform::macos::window_capture::WindowGeometry;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 use crate::{common::DEVICE_NAME, flutter::connection_manager::start_channel};
 use cidr_utils::cidr::IpCidr;
@@ -355,9 +357,21 @@ impl TerminalUserToken {
         }
     }
 }
+struct WindowModeState {
+    window_id: u32,
+    pid: i32,
+    origin: (i32, i32),
+    width: i32,
+    height: i32,
+    service_name: String,
+    #[cfg(target_os = "macos")]
+    live_geometry: Arc<Mutex<WindowGeometry>>,
+}
+
 pub struct Connection {
     inner: ConnInner,
     display_idx: usize,
+    window_mode: Option<WindowModeState>,
     stream: super::Stream,
     server: super::ServerPtrWeak,
     hash: Hash,
@@ -576,6 +590,7 @@ impl Connection {
             // Defer display enumeration until login succeeds. Monitor login replaces this
             // with the primary index returned with the refreshed display snapshot.
             display_idx: 0,
+            window_mode: None,
             stream,
             server,
             hash,
@@ -3221,7 +3236,11 @@ impl Connection {
                             MOUSE_MOVE_TIME.store(get_time(), Ordering::SeqCst);
                         }
                         #[cfg(target_os = "macos")]
-                        self.retina.on_mouse_event(&mut me, self.display_idx);
+                        if self.window_mode.is_some() {
+                            self.handle_window_mouse(&mut me);
+                        } else {
+                            self.retina.on_mouse_event(&mut me, self.display_idx);
+                        }
                         self.input_mouse(
                             me,
                             self.inner.id(),
@@ -3232,7 +3251,11 @@ impl Connection {
                         );
                     } else if self.show_my_cursor {
                         #[cfg(target_os = "macos")]
-                        self.retina.on_mouse_event(&mut me, self.display_idx);
+                        if self.window_mode.is_some() {
+                            self.handle_window_mouse(&mut me);
+                        } else {
+                            self.retina.on_mouse_event(&mut me, self.display_idx);
+                        }
                         self.input_mouse(
                             me,
                             self.inner.id(),
@@ -4049,13 +4072,13 @@ impl Connection {
                     }
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
                     Some(misc::Union::ChangeResolution(r)) => {
-                        if !self.view_camera {
+                        if !self.view_camera && self.window_mode.is_none() {
                             self.change_resolution(None, &r);
                         }
                     }
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
                     Some(misc::Union::ChangeDisplayResolution(dr)) => {
-                        if !self.view_camera {
+                        if !self.view_camera && self.window_mode.is_none() {
                             self.change_resolution(Some(dr.display as _), &dr.resolution);
                         }
                     }
@@ -4104,6 +4127,15 @@ impl Connection {
                         ) {
                             self.send(msg_out).await;
                         }
+                    }
+                    Some(misc::Union::RequestWindowList(_)) => {
+                        self.handle_request_window_list().await;
+                    }
+                    Some(misc::Union::EnterWindowMode(req)) => {
+                        self.handle_enter_window_mode(req).await;
+                    }
+                    Some(misc::Union::ExitWindowMode(_)) => {
+                        self.handle_exit_window_mode().await;
                     }
                     #[cfg(windows)]
                     Some(misc::Union::DropFilesAtPoint(d)) => {
@@ -4647,6 +4679,9 @@ impl Connection {
     }
 
     async fn handle_switch_display(&mut self, s: SwitchDisplay) {
+        if self.window_mode.is_some() {
+            return;
+        }
         let display_idx = s.display as usize;
         if self.display_idx != display_idx {
             if let Some(server) = self.server.upgrade() {
@@ -4679,10 +4714,275 @@ impl Connection {
         }
     }
 
+    async fn handle_request_window_list(&mut self) {
+        if !self.is_remote() || self.view_camera || self.terminal {
+            return;
+        }
+        let mut windows = Vec::new();
+        #[cfg(target_os = "macos")]
+        match tokio::task::spawn_blocking(crate::platform::macos::window_capture::list_windows).await
+        {
+            Ok(Ok(entries)) => {
+                windows = entries
+                    .into_iter()
+                    .map(|w| WindowInfo {
+                        id: w.id,
+                        pid: w.pid,
+                        title: w.title,
+                        app_name: w.app_name,
+                        x: w.geometry.x,
+                        y: w.geometry.y,
+                        width: w.geometry.width,
+                        height: w.geometry.height,
+                        ..Default::default()
+                    })
+                    .collect();
+            }
+            Ok(Err(e)) => log::warn!("Failed to list windows: {e}"),
+            Err(e) => log::warn!("Failed to list windows: {e}"),
+        }
+        let mut misc = Misc::new();
+        misc.set_window_list(WindowList {
+            windows,
+            current_window_id: self.window_mode.as_ref().map(|s| s.window_id).unwrap_or(0),
+            ..Default::default()
+        });
+        let mut msg = Message::new();
+        msg.set_misc(misc);
+        self.send(msg).await;
+    }
+
+    async fn handle_enter_window_mode(&mut self, req: WindowModeRequest) {
+        #[cfg(target_os = "macos")]
+        {
+            if !self.is_remote() || self.view_camera || self.terminal {
+                return;
+            }
+            let window_id = req.window_id;
+            if window_id == 0 {
+                return;
+            }
+            if self.window_mode.as_ref().map(|s| s.window_id) == Some(window_id) {
+                return;
+            }
+            let entry = match tokio::task::spawn_blocking(move || {
+                crate::platform::macos::window_capture::find_window(window_id)
+            })
+            .await
+            {
+                Ok(Ok(Some(entry))) => entry,
+                Ok(Ok(None)) => {
+                    log::info!("Window {window_id} is no longer available");
+                    self.handle_request_window_list().await;
+                    return;
+                }
+                Ok(Err(e)) => {
+                    log::warn!("Failed to look up window {window_id}: {e}");
+                    return;
+                }
+                Err(e) => {
+                    log::warn!("Failed to look up window {window_id}: {e}");
+                    return;
+                }
+            };
+            if entry.geometry.width < 1 || entry.geometry.height < 1 {
+                return;
+            }
+            let Some(server) = self.server.upgrade() else {
+                return;
+            };
+            let service_name =
+                video_service::get_service_name(VideoSource::Window, window_id as usize);
+            let old_service = self.window_mode.as_ref().map(|s| s.service_name.clone());
+            {
+                let mut lock = server.write().unwrap();
+                if !lock.contains(&service_name) {
+                    lock.add_service(Box::new(video_service::new(
+                        VideoSource::Window,
+                        window_id as usize,
+                    )));
+                }
+                lock.subscribe(&service_name, self.inner.clone(), true);
+                if let Some(old_service) = old_service {
+                    if old_service != service_name {
+                        lock.subscribe(&old_service, self.inner.clone(), false);
+                    }
+                }
+                if self.window_mode.is_none() {
+                    let monitor_name =
+                        video_service::get_service_name(VideoSource::Monitor, self.display_idx);
+                    lock.subscribe(&monitor_name, self.inner.clone(), false);
+                }
+            }
+            let live_geometry =
+                crate::platform::macos::window_capture::register_window(window_id, entry.geometry);
+            let title = entry.title.clone();
+            self.window_mode = Some(WindowModeState {
+                window_id,
+                pid: entry.pid,
+                origin: (entry.geometry.x, entry.geometry.y),
+                width: entry.geometry.width,
+                height: entry.geometry.height,
+                service_name,
+                live_geometry,
+            });
+            self.send_window_mode_msg(true, Some((window_id, title.clone(), entry.app_name)))
+                .await;
+            self.send_window_display(&title).await;
+            crate::platform::macos::window_capture::activate_app(entry.pid);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = req;
+        }
+    }
+
+    async fn handle_exit_window_mode(&mut self) {
+        #[cfg(target_os = "macos")]
+        {
+            let Some(state) = self.window_mode.take() else {
+                return;
+            };
+            if let Some(server) = self.server.upgrade() {
+                let mut lock = server.write().unwrap();
+                lock.subscribe(&state.service_name, self.inner.clone(), false);
+                let monitor_name =
+                    video_service::get_service_name(VideoSource::Monitor, self.display_idx);
+                if !lock.contains(&monitor_name) {
+                    lock.add_service(Box::new(video_service::new(
+                        VideoSource::Monitor,
+                        self.display_idx,
+                    )));
+                }
+                lock.subscribe(&monitor_name, self.inner.clone(), true);
+            }
+            crate::platform::macos::window_capture::unregister_window(state.window_id);
+            self.send_window_mode_msg(false, None).await;
+            let displays = display_service::get_sync_displays();
+            if displays.is_empty() {
+                return;
+            }
+            self.retina.set_displays(&displays);
+            let display_idx = self.display_idx.min(displays.len() - 1);
+            self.display_idx = display_idx;
+            let mut pi = PeerInfo::new();
+            pi.displays = displays.clone();
+            pi.current_display = display_idx as i32;
+            let mut msg = Message::new();
+            msg.set_peer_info(pi);
+            self.send(msg).await;
+            if let Some(display) = displays.get(display_idx) {
+                let mut misc = Misc::new();
+                misc.set_switch_display(SwitchDisplay {
+                    display: display_idx as i32,
+                    x: display.x,
+                    y: display.y,
+                    width: display.width,
+                    height: display.height,
+                    cursor_embedded: display.cursor_embedded,
+                    original_resolution: display.original_resolution.clone(),
+                    ..Default::default()
+                });
+                let mut msg = Message::new();
+                msg.set_misc(misc);
+                self.send(msg).await;
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    async fn send_window_display(&mut self, title: &str) {
+        let Some(state) = self.window_mode.as_ref() else {
+            return;
+        };
+        let display = DisplayInfo {
+            x: state.origin.0,
+            y: state.origin.1,
+            width: state.width,
+            height: state.height,
+            name: title.to_owned(),
+            online: true,
+            cursor_embedded: false,
+            original_resolution: Some(Resolution {
+                width: state.width,
+                height: state.height,
+                ..Default::default()
+            })
+            .into(),
+            scale: 1.0,
+            ..Default::default()
+        };
+        let mut pi = PeerInfo::new();
+        pi.displays = vec![display.clone()];
+        pi.current_display = 0;
+        let mut msg = Message::new();
+        msg.set_peer_info(pi);
+        self.send(msg).await;
+
+        let mut misc = Misc::new();
+        misc.set_switch_display(SwitchDisplay {
+            display: 0,
+            x: display.x,
+            y: display.y,
+            width: display.width,
+            height: display.height,
+            cursor_embedded: false,
+            original_resolution: display.original_resolution.clone(),
+            ..Default::default()
+        });
+        let mut msg = Message::new();
+        msg.set_misc(misc);
+        self.send(msg).await;
+    }
+
+    async fn send_window_mode_msg(&mut self, enabled: bool, info: Option<(u32, String, String)>) {
+        let (window_id, title, app_name) = info.unwrap_or_default();
+        let mut misc = Misc::new();
+        misc.set_window_mode(WindowMode {
+            enabled,
+            window_id,
+            title,
+            app_name,
+            ..Default::default()
+        });
+        let mut msg = Message::new();
+        msg.set_misc(misc);
+        self.send(msg).await;
+    }
+
+    #[cfg(target_os = "macos")]
+    fn handle_window_mouse(&mut self, me: &mut MouseEvent) {
+        let Some(state) = self.window_mode.as_ref() else {
+            return;
+        };
+        let event_type = me.mask & crate::input::MOUSE_TYPE_MASK;
+        if event_type == crate::input::MOUSE_TYPE_WHEEL
+            || event_type == crate::input::MOUSE_TYPE_TRACKPAD
+            || event_type == crate::input::MOUSE_TYPE_MOVE_RELATIVE
+        {
+            return;
+        }
+        {
+            let geometry = *state.live_geometry.lock().unwrap();
+            if state.width > 0 && state.height > 0 {
+                let rel_x = me.x - state.origin.0;
+                let rel_y = me.y - state.origin.1;
+                me.x = geometry.x
+                    + (rel_x as i64 * geometry.width as i64 / state.width as i64) as i32;
+                me.y = geometry.y
+                    + (rel_y as i64 * geometry.height as i64 / state.height as i64) as i32;
+            }
+        }
+        if event_type == crate::input::MOUSE_TYPE_DOWN {
+            crate::platform::macos::window_capture::activate_app(state.pid);
+        }
+    }
+
     fn video_source_count(video_source: VideoSource) -> usize {
         match video_source {
             VideoSource::Monitor => display_service::get_sync_displays().len(),
             VideoSource::Camera => camera::Cameras::get_sync_cameras().len(),
+            VideoSource::Window => 1,
         }
     }
 
@@ -4750,6 +5050,9 @@ impl Connection {
     }
 
     async fn capture_displays(&mut self, add: &[usize], sub: &[usize], set: &[usize]) {
+        if self.window_mode.is_some() {
+            return;
+        }
         let video_source = self.video_source();
         let source_count = Self::video_source_count(video_source);
         // Only add/set can create services; sub only narrows existing subscriptions.

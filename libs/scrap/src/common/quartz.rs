@@ -81,6 +81,17 @@ pub struct PixelBuffer<'a> {
     height: usize,
 }
 
+impl<'a> PixelBuffer<'a> {
+    pub fn from_bgra(data: Vec<u8>, width: usize, height: usize, stride: usize) -> Self {
+        PixelBuffer {
+            frame: quartz::Frame::from_bgra(data, stride),
+            data: PhantomData,
+            width,
+            height,
+        }
+    }
+}
+
 impl<'a> crate::TraitPixelBuffer for PixelBuffer<'a> {
     fn data(&self) -> &[u8] {
         &*self.frame

@@ -253,6 +253,7 @@ impl VideoFrameController {
 pub enum VideoSource {
     Monitor,
     Camera,
+    Window,
 }
 
 impl VideoSource {
@@ -260,6 +261,7 @@ impl VideoSource {
         match self {
             VideoSource::Monitor => "monitor",
             VideoSource::Camera => "camera",
+            VideoSource::Window => "window",
         }
     }
 
@@ -269,6 +271,14 @@ impl VideoSource {
 
     pub fn is_camera(&self) -> bool {
         matches!(self, VideoSource::Camera)
+    }
+
+    // A captured window is presented to the client as display 0.
+    pub fn frame_display_idx(&self, idx: usize) -> usize {
+        match self {
+            VideoSource::Window => 0,
+            _ => idx,
+        }
     }
 }
 
@@ -591,7 +601,30 @@ fn get_capturer(
     match source {
         VideoSource::Monitor => get_capturer_monitor(current, portable_service_running),
         VideoSource::Camera => get_capturer_camera(current),
+        VideoSource::Window => get_capturer_window(current),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn get_capturer_window(window_id: usize) -> ResultType<CapturerInfo> {
+    let (capturer, geometry, _pid) =
+        crate::platform::macos::window_capture::create_capturer(window_id as u32)?;
+    let geometry = *geometry.lock().unwrap();
+    Ok(CapturerInfo {
+        origin: (geometry.x, geometry.y),
+        width: geometry.width as usize,
+        height: geometry.height as usize,
+        ndisplay: 1,
+        current: 0,
+        privacy_mode_id: INVALID_PRIVACY_MODE_CONN_ID,
+        _capturer_privacy_mode_id: INVALID_PRIVACY_MODE_CONN_ID,
+        capturer,
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn get_capturer_window(_window_id: usize) -> ResultType<CapturerInfo> {
+    bail!("Window capture is only supported on macOS")
 }
 
 fn run(vs: VideoService) -> ResultType<()> {
@@ -711,6 +744,7 @@ fn run(vs: VideoService) -> ResultType<()> {
     }
 
     let mut frame_controller = VideoFrameController::new(display_idx);
+    let frame_display_idx = vs.source.frame_display_idx(display_idx);
 
     let start = time::Instant::now();
     let mut last_check_displays = time::Instant::now();
@@ -869,7 +903,7 @@ fn run(vs: VideoService) -> ResultType<()> {
                     let frame = frame.to(encoder.yuvfmt(), &mut yuv, &mut mid_data)?;
                     static_refresh.on_frame(&frame);
                     let result = handle_one_frame(
-                        display_idx,
+                        frame_display_idx,
                         &sp,
                         frame,
                         ms,
@@ -935,7 +969,7 @@ fn run(vs: VideoService) -> ResultType<()> {
                     if repeat_encode_counter < repeat_encode_max {
                         repeat_encode_counter += 1;
                         let send_conn_ids = handle_one_frame(
-                            display_idx,
+                            frame_display_idx,
                             &sp,
                             EncodeInput::YUV(&yuv),
                             ms,
@@ -1423,6 +1457,7 @@ pub fn make_display_changed_msg(
             VideoSource::Camera => camera::Cameras::get_sync_cameras()
                 .get(display_idx)?
                 .clone(),
+            VideoSource::Window => return None,
         },
     };
     let mut misc = Misc::new();
@@ -1435,6 +1470,7 @@ pub fn make_display_changed_msg(
         cursor_embedded: match source {
             VideoSource::Monitor => display_service::capture_cursor_embedded(),
             VideoSource::Camera => false,
+            VideoSource::Window => false,
         },
         #[cfg(not(target_os = "android"))]
         resolutions: Some(SupportedResolutions {
@@ -1450,6 +1486,7 @@ pub fn make_display_changed_msg(
                     .ok()
                     .into_iter()
                     .collect(),
+                VideoSource::Window => vec![],
             },
             ..SupportedResolutions::default()
         })

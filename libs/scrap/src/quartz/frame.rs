@@ -3,7 +3,7 @@ use std::{ops, ptr, slice};
 use super::ffi::*;
 
 pub struct Frame {
-    surface: IOSurfaceRef,
+    surface: Option<IOSurfaceRef>,
     inner: &'static [u8],
     bgra: Vec<u8>,
     bgra_stride: usize,
@@ -22,10 +22,19 @@ impl Frame {
         );
 
         Frame {
-            surface,
+            surface: Some(surface),
             inner,
             bgra: Vec::new(),
             bgra_stride: 0,
+        }
+    }
+
+    pub fn from_bgra(data: Vec<u8>, stride: usize) -> Frame {
+        Frame {
+            surface: None,
+            inner: &[],
+            bgra: data,
+            bgra_stride: stride,
         }
     }
 
@@ -40,8 +49,11 @@ impl Frame {
 
     pub fn surface_to_bgra<'a>(&'a mut self, h: usize) {
         unsafe {
-            let plane0 = IOSurfaceGetBaseAddressOfPlane(self.surface, 0);
-            self.bgra_stride = IOSurfaceGetBytesPerRowOfPlane(self.surface, 0);
+            let Some(surface) = self.surface else {
+                return;
+            };
+            let plane0 = IOSurfaceGetBaseAddressOfPlane(surface, 0);
+            self.bgra_stride = IOSurfaceGetBytesPerRowOfPlane(surface, 0);
             self.bgra.resize(self.bgra_stride * h, 0);
             std::ptr::copy_nonoverlapping(
                 plane0 as _,
@@ -61,11 +73,13 @@ impl ops::Deref for Frame {
 
 impl Drop for Frame {
     fn drop(&mut self) {
-        unsafe {
-            IOSurfaceUnlock(self.surface, SURFACE_LOCK_READ_ONLY, ptr::null_mut());
+        if let Some(surface) = self.surface {
+            unsafe {
+                IOSurfaceUnlock(surface, SURFACE_LOCK_READ_ONLY, ptr::null_mut());
 
-            IOSurfaceDecrementUseCount(self.surface);
-            CFRelease(self.surface);
+                IOSurfaceDecrementUseCount(surface);
+                CFRelease(surface);
+            }
         }
     }
 }

@@ -1696,6 +1696,69 @@ impl<T: InvokeUiSession> Session<T> {
         self.set_custom_resolution(display);
     }
 
+    pub fn request_window_list(&self) {
+        let mut misc = Misc::new();
+        misc.set_request_window_list(true);
+        let mut msg = Message::new();
+        msg.set_misc(misc);
+        self.send(Data::Message(msg));
+    }
+
+    pub fn enter_window_mode(&self, window_id: u32) {
+        let mut misc = Misc::new();
+        misc.set_enter_window_mode(WindowModeRequest {
+            window_id,
+            ..Default::default()
+        });
+        let mut msg = Message::new();
+        msg.set_misc(misc);
+        self.send(Data::Message(msg));
+    }
+
+    pub fn exit_window_mode(&self) {
+        let mut misc = Misc::new();
+        misc.set_exit_window_mode(true);
+        let mut msg = Message::new();
+        msg.set_misc(misc);
+        self.send(Data::Message(msg));
+    }
+
+    pub fn handle_peer_window_list(&self, list: &WindowList) {
+        let windows = list
+            .windows
+            .iter()
+            .map(|w| {
+                serde_json::json!({
+                    "id": w.id,
+                    "pid": w.pid,
+                    "title": w.title,
+                    "app_name": w.app_name,
+                    "x": w.x,
+                    "y": w.y,
+                    "width": w.width,
+                    "height": w.height,
+                })
+            })
+            .collect::<Vec<_>>();
+        let data = serde_json::json!({
+            "windows": windows,
+            "current_window_id": list.current_window_id,
+        })
+        .to_string();
+        self.ui_handler.show_window_list(&data);
+    }
+
+    pub fn handle_peer_window_mode(&self, mode: &WindowMode) {
+        let data = serde_json::json!({
+            "enabled": mode.enabled,
+            "window_id": mode.window_id,
+            "title": mode.title,
+            "app_name": mode.app_name,
+        })
+        .to_string();
+        self.ui_handler.show_window_mode(&data);
+    }
+
     #[inline]
     pub fn change_resolution(&self, display: i32, width: i32, height: i32) {
         *self.last_change_display.lock().unwrap() =
@@ -1825,6 +1888,8 @@ pub trait InvokeUiSession: Send + Sync + Clone + 'static + Sized + Default {
     fn set_cursor_position(&self, cp: CursorPosition);
     fn set_display(&self, x: i32, y: i32, w: i32, h: i32, cursor_embedded: bool, scale: f64);
     fn switch_display(&self, display: &SwitchDisplay);
+    fn show_window_list(&self, _json: &str) {}
+    fn show_window_mode(&self, _json: &str) {}
     fn set_peer_info(&self, peer_info: &PeerInfo); // flutter
     fn set_displays(&self, displays: &Vec<DisplayInfo>);
     fn set_platform_additions(&self, data: &str);

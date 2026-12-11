@@ -4,6 +4,7 @@
 
 mod update_temp;
 mod verified_dmg;
+pub mod window_capture;
 
 #[cfg(test)]
 #[path = "macos/verified_dmg_tests.rs"]

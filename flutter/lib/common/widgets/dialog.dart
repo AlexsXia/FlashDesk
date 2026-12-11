@@ -2475,6 +2475,80 @@ void showWindowsSessionsDialog(
   });
 }
 
+void showWindowListDialog(
+    SessionID sessionId, String data, OverlayDialogManager dialogManager) {
+  List<dynamic> windows = [];
+  try {
+    windows = (json.decode(data) as Map<String, dynamic>)['windows'] ?? [];
+  } catch (e) {
+    debugPrint('Failed to decode window list: $e');
+  }
+  int? selected;
+  dialogManager.dismissAll();
+  dialogManager.show((setState, close, context) {
+    return CustomAlertDialog(
+      title: null,
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            msgboxContent(
+                    '', 'Window mode', 'Select a window to open separately')
+                .marginOnly(bottom: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 380),
+              child: windows.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(translate('No windows available')),
+                    )
+                  : ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final window in windows)
+                          RadioListTile<int>(
+                            value: window['id'] as int,
+                            groupValue: selected,
+                            onChanged: (value) {
+                              setState(() {
+                                selected = value;
+                              });
+                            },
+                            title: Text(
+                              (window['title'] as String?)?.isNotEmpty == true
+                                  ? window['title'] as String
+                                  : window['app_name'] as String,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              window['app_name'] as String? ?? '',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        dialogButton('Cancel', onPressed: close, isOutline: true),
+        dialogButton(
+          'OK',
+          onPressed: selected == null
+              ? null
+              : () {
+                  bind.sessionEnterWindowMode(
+                      sessionId: sessionId, windowId: selected!);
+                  close();
+                },
+        ),
+      ],
+    );
+  });
+}
+
 void addPeersToAbDialog(
   List<Peer> peers,
 ) async {

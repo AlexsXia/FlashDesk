@@ -351,6 +351,10 @@ class FfiModel with ChangeNotifier {
       } else if (name == 'switch_display') {
         // switch display is kept for backward compatibility
         handleSwitchDisplay(evt, sessionId, peerId);
+      } else if (name == 'window_list') {
+        handleWindowList(evt, sessionId, peerId);
+      } else if (name == 'window_mode') {
+        handleWindowMode(evt, sessionId, peerId);
       } else if (name == 'cursor_id') {
         updateLastCursorId(evt);
         handleCursorId(evt);
@@ -870,6 +874,36 @@ class FfiModel with ChangeNotifier {
     notifyListeners();
   }
 
+  handleWindowList(
+      Map<String, dynamic> evt, SessionID sessionId, String peerId) {
+    if (parent.target == null) return;
+    final dialogManager = parent.target!.dialogManager;
+    showWindowListDialog(sessionId, evt['windows'] ?? '', dialogManager);
+  }
+
+  handleWindowMode(
+      Map<String, dynamic> evt, SessionID sessionId, String peerId) {
+    try {
+      final mode = json.decode(evt['mode'] ?? '{}') as Map<String, dynamic>;
+      final enabled = mode['enabled'] == true;
+      if (enabled && !_pi.windowMode.value) {
+        // The window is streamed as display 0; remember the real display so
+        // exit can switch back to it even for multi-UI sessions, which ignore
+        // the server's SwitchDisplay for currentDisplay.
+        _pi.windowModeSavedDisplay = _pi.currentDisplay;
+        _pi.currentDisplay = 0;
+      } else if (!enabled && _pi.windowMode.value) {
+        _pi.currentDisplay = _pi.windowModeSavedDisplay;
+      }
+      _pi.windowMode.value = enabled;
+      _pi.windowModeTitle = mode['title'] ?? '';
+      _pi.windowModeAppName = mode['app_name'] ?? '';
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Failed to decode window mode $e');
+    }
+  }
+
   cancelMsgBox(Map<String, dynamic> evt, SessionID sessionId) {
     if (parent.target == null) return;
     final dialogManager = parent.target!.dialogManager;
@@ -1360,6 +1394,9 @@ class FfiModel with ChangeNotifier {
     bind.mainLoadRecentPeers();
 
     parent.target?.dialogManager.dismissAll();
+    if (!isCache) {
+      _pi.windowMode.value = false;
+    }
     _pi.version = evt['version'];
     // Note: Relative mouse mode is NOT auto-enabled on connect.
     // Users must manually enable it via toolbar or keyboard shortcut (Ctrl+Alt+Shift+M).
@@ -4548,6 +4585,10 @@ class PeerInfo with ChangeNotifier {
 
   RxInt displaysCount = 0.obs;
   RxBool isSet = false.obs;
+  RxBool windowMode = false.obs;
+  String windowModeTitle = '';
+  String windowModeAppName = '';
+  int windowModeSavedDisplay = 0;
 
   bool get isWayland => platformAdditions[kPlatformAdditionsIsWayland] == true;
   bool get isInstalled =>

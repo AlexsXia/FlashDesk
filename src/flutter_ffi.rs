@@ -618,6 +618,24 @@ pub fn session_switch_display(is_desktop: bool, session_id: SessionID, value: Ve
     sessions::session_switch_display(is_desktop, session_id, value);
 }
 
+pub fn session_request_window_list(session_id: SessionID) {
+    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
+        session.request_window_list();
+    }
+}
+
+pub fn session_enter_window_mode(session_id: SessionID, window_id: u32) {
+    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
+        session.enter_window_mode(window_id);
+    }
+}
+
+pub fn session_exit_window_mode(session_id: SessionID) {
+    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
+        session.exit_window_mode();
+    }
+}
+
 pub fn session_handle_flutter_key_event(
     session_id: SessionID,
     character: String,

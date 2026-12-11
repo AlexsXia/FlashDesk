@@ -842,6 +842,9 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       state: widget.state,
       setFullscreen: _setFullscreen,
     ));
+    if (!isWeb) {
+      toolbarItems.add(_WindowModeMenu(ffi: widget.ffi));
+    }
     // Do not show keyboard for camera connection type.
     if (widget.ffi.connType == ConnType.defaultConn) {
       toolbarItems.add(_KeyboardMenu(id: widget.id, ffi: widget.ffi));
@@ -2996,6 +2999,39 @@ class _RecordMenu extends StatelessWidget {
           ? _ToolbarTheme.hoverRedColor
           : _ToolbarTheme.hoverBlueColor,
     );
+  }
+}
+
+class _WindowModeMenu extends StatelessWidget {
+  final FFI ffi;
+  const _WindowModeMenu({Key? key, required this.ffi}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final pi = ffi.ffiModel.pi;
+      // Track the peer info sync so the button appears once the platform is known.
+      pi.displaysCount.value;
+      if (pi.platform != kPeerPlatformMacOS) return const Offstage();
+      final active = pi.windowMode.value;
+      return _IconMenuButton(
+        tooltip: active ? 'Exit window mode' : 'Window mode',
+        color: _ToolbarTheme.blueColor,
+        hoverColor: _ToolbarTheme.hoverBlueColor,
+        onPressed: () {
+          if (active) {
+            bind.sessionExitWindowMode(sessionId: ffi.sessionId);
+          } else {
+            bind.sessionRequestWindowList(sessionId: ffi.sessionId);
+          }
+        },
+        icon: Icon(
+          active ? Icons.close_fullscreen : Icons.window,
+          color: Colors.white,
+          size: 20,
+        ),
+      );
+    });
   }
 }
 

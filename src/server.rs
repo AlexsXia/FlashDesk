@@ -476,6 +476,7 @@ impl Server {
     fn is_video_service_name(name: &str) -> bool {
         name.starts_with(VideoSource::Monitor.service_name_prefix())
             || name.starts_with(VideoSource::Camera.service_name_prefix())
+            || name.starts_with(VideoSource::Window.service_name_prefix())
     }
 
     pub fn try_add_primary_camera_service(&mut self) {

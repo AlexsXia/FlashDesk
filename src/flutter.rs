@@ -948,6 +948,14 @@ impl InvokeUiSession for FlutterHandler {
         );
     }
 
+    fn show_window_list(&self, json: &str) {
+        self.push_event("window_list", &[("windows", json)], &[]);
+    }
+
+    fn show_window_mode(&self, json: &str) {
+        self.push_event("window_mode", &[("mode", json)], &[]);
+    }
+
     fn set_displays(&self, displays: &Vec<DisplayInfo>) {
         self.peer_info.write().unwrap().displays = displays.clone();
         self.push_event(

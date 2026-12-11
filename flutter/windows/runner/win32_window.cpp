@@ -234,6 +234,12 @@ bool Win32Window::CreateAndShow(const std::wstring& title,
         const int do_not_round = 1;                  // DWMWCP_DONOTROUND
         set_window_attribute(window, corner_preference_attribute, &do_not_round,
                              sizeof(do_not_round));
+        // Windows 11 draws a 1px frame around popups; the region already
+        // defines the capsule, so hide that square outline.
+        const int border_color_attribute = 34;  // DWMWA_BORDER_COLOR
+        const unsigned int border_color_none = 0xFFFFFFFE;  // DWMWA_COLOR_NONE
+        set_window_attribute(window, border_color_attribute, &border_color_none,
+                             sizeof(border_color_none));
       }
       ::FreeLibrary(dwmapi_module);
     }
@@ -374,6 +380,12 @@ RECT Win32Window::GetClientArea() {
   RECT frame;
   GetClientRect(window_handle_, &frame);
   return frame;
+}
+
+void Win32Window::RefreshPopupRegion() {
+  if (popup_) {
+    ApplyRoundedRegion();
+  }
 }
 
 void Win32Window::ApplyRoundedRegion() {

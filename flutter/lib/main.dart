@@ -326,7 +326,10 @@ showCmWindow({bool isStartup = false}) async {
         size: kCmCapsuleWindowSize,
         alwaysOnTop: true,
         skipTaskbar: true,
-        windowButtonVisibility: false);
+        windowButtonVisibility: false,
+        // The Windows runner already makes this a frameless popup; the
+        // hidden-titlebar style would inset its client area.
+        titleBarStyle: isWindows ? TitleBarStyle.normal : null);
     await windowManager.waitUntilReadyToShow(windowOptions, null);
     bind.mainHideDock();
     if (isMacOS) {
@@ -365,7 +368,10 @@ hideCmWindow({bool isStartup = false}) async {
     WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
         size: kCmCapsuleWindowSize,
         skipTaskbar: true,
-        windowButtonVisibility: false);
+        windowButtonVisibility: false,
+        // The Windows runner already makes this a frameless popup; the
+        // hidden-titlebar style would inset its client area.
+        titleBarStyle: isWindows ? TitleBarStyle.normal : null);
     windowManager.setOpacity(0);
     await windowManager.waitUntilReadyToShow(windowOptions, null);
     bind.mainHideDock();
@@ -440,7 +446,8 @@ WindowOptions getHiddenTitleBarWindowOptions(
     bool center = false,
     bool? alwaysOnTop,
     bool skipTaskbar = false,
-    bool windowButtonVisibility = true}) {
+    bool windowButtonVisibility = true,
+    TitleBarStyle? titleBarStyle}) {
   var defaultTitleBarStyle = TitleBarStyle.hidden;
   // we do not hide titlebar on win7 because of the frame overflow.
   if (kUseCompatibleUiMode) {
@@ -451,7 +458,7 @@ WindowOptions getHiddenTitleBarWindowOptions(
     center: center,
     backgroundColor: (isMacOS && isMainWindow) ? null : Colors.transparent,
     skipTaskbar: skipTaskbar,
-    titleBarStyle: defaultTitleBarStyle,
+    titleBarStyle: titleBarStyle ?? defaultTitleBarStyle,
     alwaysOnTop: alwaysOnTop,
     windowButtonVisibility: windowButtonVisibility,
   );

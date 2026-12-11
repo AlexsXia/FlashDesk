@@ -286,6 +286,27 @@ class MainFlutterWindow: NSWindow {
                         view.layer?.backgroundColor = NSColor.clear.cgColor
                     }
                     result(nil)
+                case "startCmWindowDragging":
+                    guard let window = registrar.view?.window else {
+                        result(FlutterError(code: "no_window", message: nil, details: nil))
+                        return
+                    }
+                    // The platform message is handled after the mouse-down
+                    // event, so window.currentEvent is nil here; perform the
+                    // drag with a synthetic left-button event at the cursor.
+                    if let event = NSEvent.mouseEvent(
+                        with: .leftMouseDown,
+                        location: window.mouseLocationOutsideOfEventStream,
+                        modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: window.windowNumber,
+                        context: nil,
+                        eventNumber: 0,
+                        clickCount: 1,
+                        pressure: 1) {
+                        window.performDrag(with: event)
+                    }
+                    result(nil)
                 case "canRecordAudio":
                     switch AVCaptureDevice.authorizationStatus(for: .audio) {
                     case .authorized:

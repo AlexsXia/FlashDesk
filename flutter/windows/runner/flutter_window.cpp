@@ -110,7 +110,12 @@ bool FlutterWindow::OnCreate() {
     &flutter::StandardMethodCodec::GetInstance());
 
   channel.SetMethodCallHandler(
-    [](const flutter::MethodCall<>& call, std::unique_ptr<flutter::MethodResult<>> result) {
+    [this](const flutter::MethodCall<>& call, std::unique_ptr<flutter::MethodResult<>> result) {
+      if (call.method_name() == "refreshCmWindowRegion") {
+        RefreshPopupRegion();
+        result->Success(true);
+        return;
+      }
       if (call.method_name() == "bumpMouse") {
         auto arguments = call.arguments();
 
@@ -182,6 +187,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
                                                       lparam);
+    if (message == WM_SIZE) {
+      // The Flutter view may consume WM_SIZE before Win32Window sees it; keep
+      // the CM popup's region matching the new size either way.
+      RefreshPopupRegion();
+    }
     if (result) {
       return *result;
     }

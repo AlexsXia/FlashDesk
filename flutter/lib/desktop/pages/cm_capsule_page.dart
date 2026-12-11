@@ -48,6 +48,7 @@ Future<void> resizeCmCapsuleWindow(Size size) async {
   if (isWindows) {
     await setWindowsCmWindowBounds(size,
         keepPosition: _cmCapsuleMoved, margin: _kScreenMargin);
+    await RdPlatformChannel.instance.refreshCmWindowRegion();
   } else if (_cmCapsuleMoved) {
     final bounds = await windowManager.getBounds();
     await windowManager.setBounds(Rect.fromLTWH(
@@ -316,7 +317,11 @@ class _CmCapsulePageState extends State<CmCapsulePage> with WindowListener {
   Future<void> _startDragging() async {
     _cmCapsuleMoved = true;
     try {
-      await windowManager.startDragging();
+      if (isMacOS) {
+        await RdPlatformChannel.instance.startCmWindowDragging();
+      } else {
+        await windowManager.startDragging();
+      }
     } catch (e) {
       debugPrint('Failed to drag the CM capsule: $e');
     }
@@ -604,9 +609,6 @@ class _CmCapsulePageState extends State<CmCapsulePage> with WindowListener {
           (v) => client.file = v),
       permission(Icons.videocam_rounded, translate('Enable recording session'),
           'recording', client.recording, (v) => client.recording = v),
-      if (isWindows)
-        permission(Icons.block, translate('Enable blocking user input'),
-            'block_input', client.blockInput, (v) => client.blockInput = v),
       if (bind.mainSupportedPrivacyModeImpls() != '[]')
         permission(Icons.visibility_off, translate('Enable privacy mode'),
             'privacy_mode', client.privacyMode, (v) => client.privacyMode = v),

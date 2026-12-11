@@ -56,4 +56,16 @@ class RdPlatformChannel {
     assert(isMacOS);
     return _hostMethodChannel.invokeMethod("makeCmWindowBorderless");
   }
+
+  /// Keep the CM capsule window region aligned with its current size.
+  Future<void> refreshCmWindowRegion() {
+    assert(isWindows);
+    return _hostMethodChannel.invokeMethod("refreshCmWindowRegion");
+  }
+
+  /// Start a native drag for the borderless CM capsule.
+  Future<void> startCmWindowDragging() {
+    assert(isMacOS);
+    return _hostMethodChannel.invokeMethod("startCmWindowDragging");
+  }
 }

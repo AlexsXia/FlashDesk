@@ -121,6 +121,9 @@ class _RemotePageState extends State<RemotePage>
   late RxBool _remoteCursorMoved;
   late RxBool _keyboardEnabled;
   final _uniqueKey = UniqueKey();
+  final GlobalKey _xiaCapsuleKey = GlobalKey();
+  final ValueNotifier<Offset> _xiaCapsuleOffset =
+      ValueNotifier<Offset>(Offset.zero);
 
   var _blockableOverlayState = BlockableOverlayState();
 
@@ -130,7 +133,7 @@ class _RemotePageState extends State<RemotePage>
   // Uses kDefaultPointerLockCenterThrottleMs from consts.dart for the duration.
   Timer? _pointerLockCenterDebounceTimer;
 
-  late final bool _uuCustomUi =
+  late final bool _xiaCustomUi =
       bind.mainGetLocalOption(key: 'custom-ui') != 'N';
 
   // We need `_instanceIdOnEnterOrLeaveImage4Toolbar` together with `_onEnterOrLeaveImage4Toolbar`
@@ -688,6 +691,7 @@ class _RemotePageState extends State<RemotePage>
     _pointerLockCenterDebounceTimer?.cancel();
     _pointerLockCenterDebounceTimer = null;
     _waylandKeyboardModeWorker?.dispose();
+    _xiaCapsuleOffset.dispose();
     // Clear callback reference to prevent memory leaks and stale references
     _ffi.inputModel.onRelativeMouseModeDisabled = null;
     // Relative mouse mode cleanup is centralized in FFI.close(closeSession: ...).
@@ -725,6 +729,25 @@ class _RemotePageState extends State<RemotePage>
           color: Colors.transparent,
         ),
       );
+
+  void _moveXiaCapsule(Offset delta) {
+    final box = _xiaCapsuleKey.currentContext?.findRenderObject() as RenderBox?;
+    final page = context.size;
+    if (box == null || !box.hasSize || page == null) return;
+    final size = box.size;
+    const margin = 8.0;
+    final baseTop = stateGlobal.fullscreen.isTrue ? 10.0 : 8.0;
+    final maxDx =
+        ((page.width - size.width) / 2 - margin).clamp(0.0, double.infinity);
+    final minDy = margin - baseTop;
+    final maxDy = (page.height - size.height - margin - baseTop)
+        .clamp(minDy, double.infinity);
+    final offset = _xiaCapsuleOffset.value;
+    _xiaCapsuleOffset.value = Offset(
+      (offset.dx + delta.dx).clamp(-maxDx, maxDx).toDouble(),
+      (offset.dy + delta.dy).clamp(minDy, maxDy).toDouble(),
+    );
+  }
 
   Widget buildBody(BuildContext context) {
     remoteToolbar(BuildContext context) => RemoteToolbar(
@@ -800,7 +823,7 @@ class _RemotePageState extends State<RemotePage>
               // Use Overlay to enable rebuild every time on menu button click.
               // Hide toolbar when relative mouse mode is active to prevent
               // cursor from escaping to toolbar area.
-              if (!_uuCustomUi)
+              if (!_xiaCustomUi)
                 Obx(() => _ffi.inputModel.relativeMouseMode.value
                     ? const Offstage()
                     : _ffi.ffiModel.pi.isSet.isTrue
@@ -811,20 +834,29 @@ class _RemotePageState extends State<RemotePage>
               _ffi.ffiModel.pi.isSet.isFalse ? emptyOverlay() : Offstage(),
             ],
           ),
-          if (_uuCustomUi && kWindowId != null)
+          if (_xiaCustomUi && kWindowId != null)
             Positioned(
               top: 0,
               left: 0,
               right: 0,
               child: Obx(
-                () => Padding(
-                  padding: EdgeInsets.only(
-                      top: stateGlobal.fullscreen.isTrue ? 10 : 8),
-                  child: Center(
-                    child: XiaSessionCapsule(
-                      page: widget,
-                      onExit: () =>
-                          WindowController.fromWindowId(kWindowId!).close(),
+                () => ValueListenableBuilder<Offset>(
+                  valueListenable: _xiaCapsuleOffset,
+                  builder: (context, offset, _) => Padding(
+                    padding: EdgeInsets.only(
+                        top: (stateGlobal.fullscreen.isTrue ? 10 : 8) +
+                            offset.dy),
+                    child: Center(
+                      child: Transform.translate(
+                        offset: Offset(offset.dx, 0),
+                        child: XiaSessionCapsule(
+                          key: _xiaCapsuleKey,
+                          page: widget,
+                          onDrag: _moveXiaCapsule,
+                          onExit: () =>
+                              WindowController.fromWindowId(kWindowId!).close(),
+                        ),
+                      ),
                     ),
                   ),
                 ),

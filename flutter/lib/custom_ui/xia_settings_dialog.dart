@@ -514,7 +514,7 @@ class _XiaKeyboardPaneState extends State<_XiaKeyboardPane> {
             },
           ),
           if (enabled) ...[
-            _uuDivider(),
+            _xiaDivider(),
             _XiaSwitchRow(
               label: translate('Pass-through to remote'),
               value: ShortcutModel.isPassThrough(),
@@ -524,7 +524,7 @@ class _XiaKeyboardPaneState extends State<_XiaKeyboardPane> {
               },
             ),
           ],
-          _uuDivider(),
+          _xiaDivider(),
           InkWell(
             hoverColor: XiaColors.hoverTint,
             onTap: () => Navigator.of(context).push(
@@ -548,7 +548,7 @@ class _XiaKeyboardPaneState extends State<_XiaKeyboardPane> {
               ),
             ),
           ),
-          _uuDivider(),
+          _xiaDivider(),
           _XiaSwitchRow(
             label: translate(
                 'Translate common shortcuts for the remote system'),
@@ -558,7 +558,7 @@ class _XiaKeyboardPaneState extends State<_XiaKeyboardPane> {
               if (mounted) setState(() {});
             },
           ),
-          _uuDivider(),
+          _xiaDivider(),
           InkWell(
             hoverColor: XiaColors.hoverTint,
             onTap: () => Navigator.of(context).push(
@@ -673,7 +673,7 @@ class _XiaPermissionsPaneState extends State<_XiaPermissionsPane> {
               granted: _screenRecording,
               onConfigure: () => unawaited(_configureScreenRecording()),
             ),
-            _uuDivider(),
+            _xiaDivider(),
             _permissionRow(
               icon: Icons.mouse_outlined,
               title: translate('Accessibility'),
@@ -682,7 +682,7 @@ class _XiaPermissionsPaneState extends State<_XiaPermissionsPane> {
               granted: _accessibility,
               onConfigure: () => unawaited(_configureAccessibility()),
             ),
-            _uuDivider(),
+            _xiaDivider(),
             _permissionRow(
               icon: Icons.keyboard_outlined,
               title: translate('Input Monitoring'),
@@ -1084,7 +1084,7 @@ class _XiaSwitchRow extends StatelessWidget {
                 style: TextStyle(fontSize: 13, color: XiaColors.textPrimary),
               ),
             ),
-            _uuSettingsSwitch(value: value, onChanged: onChanged),
+            _xiaSettingsSwitch(value: value, onChanged: onChanged),
           ],
         ),
       ),
@@ -1092,7 +1092,7 @@ class _XiaSwitchRow extends StatelessWidget {
   }
 }
 
-Widget _uuSettingsSwitch({
+Widget _xiaSettingsSwitch({
   required bool value,
   required ValueChanged<bool>? onChanged,
 }) {
@@ -1136,7 +1136,7 @@ class _XiaGrayButton extends StatelessWidget {
   }
 }
 
-Widget _uuDivider() => Divider(
+Widget _xiaDivider() => Divider(
       height: 1,
       thickness: 1,
       color: XiaColors.border,

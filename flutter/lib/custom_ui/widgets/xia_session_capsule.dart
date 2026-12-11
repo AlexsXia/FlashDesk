@@ -19,10 +19,12 @@ class XiaSessionCapsule extends StatefulWidget {
     super.key,
     required this.page,
     required this.onExit,
+    this.onDrag,
   });
 
   final RemotePage page;
   final VoidCallback onExit;
+  final void Function(Offset delta)? onDrag;
 
   @override
   State<XiaSessionCapsule> createState() => _XiaSessionCapsuleState();
@@ -57,14 +59,21 @@ class _XiaSessionCapsuleState extends State<XiaSessionCapsule> {
   @override
   Widget build(BuildContext context) {
     XiaColors.apply(context);
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_ffi.qualityMonitorModel, _ffi.ffiModel]),
-        builder: (context, _) =>
-            _expanded ? _expandedPill(context) : _collapsedPill(context),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanUpdate: widget.onDrag == null
+          ? null
+          : (details) => widget.onDrag!(details.delta),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedBuilder(
+          animation:
+              Listenable.merge([_ffi.qualityMonitorModel, _ffi.ffiModel]),
+          builder: (context, _) =>
+              _expanded ? _expandedPill(context) : _collapsedPill(context),
+        ),
       ),
     );
   }

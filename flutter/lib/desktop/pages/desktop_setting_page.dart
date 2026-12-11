@@ -2753,7 +2753,7 @@ Widget _Card(
     {required String title,
     required List<Widget> children,
     List<Widget>? title_suffix}) {
-  if (XiaSettingsStyle.active) return _uuCard(title, children, title_suffix);
+  if (XiaSettingsStyle.active) return _xiaCard(title, children, title_suffix);
   return Row(
     children: [
       Flexible(
@@ -2786,7 +2786,7 @@ Widget _Card(
   );
 }
 
-Widget _uuCard(
+Widget _xiaCard(
     String title, List<Widget> children, List<Widget>? title_suffix) {
   // A leading run of radio options becomes a single row whose trailing value
   // opens a drop-down, so the group no longer costs one row per choice.
@@ -3096,7 +3096,7 @@ Widget _OptionCheckBox(
   }
 
   if (XiaSettingsStyle.active) {
-    return _uuOptionSwitch(
+    return _xiaOptionSwitch(
       context,
       label,
       value: ref,
@@ -3147,7 +3147,7 @@ Widget _OptionCheckBox(
   );
 }
 
-Widget _uuOptionSwitch(
+Widget _xiaOptionSwitch(
   BuildContext context,
   String label, {
   required RxBool value,

@@ -118,14 +118,14 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   final FocusNode _mobileFocusNode = FocusNode();
   final FocusNode _physicalFocusNode = FocusNode();
   var _showEdit = false; // use soft keyboard
-  var _uuPcKeyboard = false;
+  var _xiaPcKeyboard = false;
 
   Worker? _waylandKeyboardGateWorker;
   bool _waylandKeyboardGateInitialized = false;
 
   InputModel get inputModel => gFFI.inputModel;
   SessionID get sessionId => gFFI.sessionId;
-  late final bool _uuCustomUi =
+  late final bool _xiaCustomUi =
       bind.mainGetLocalOption(key: 'custom-ui') != 'N';
 
   final TextEditingController _textController =
@@ -527,13 +527,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   void _openXiaImeKeyboard() {
-    if (_uuPcKeyboard) setState(() => _uuPcKeyboard = false);
+    if (_xiaPcKeyboard) setState(() => _xiaPcKeyboard = false);
     openKeyboard();
   }
 
   void _openXiaPcKeyboard() {
     setState(() {
-      _uuPcKeyboard = true;
+      _xiaPcKeyboard = true;
       _showEdit = false;
     });
     gFFI.invokeMethod("enable_soft_keyboard", false);
@@ -543,7 +543,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   void _closeXiaKeyboard() {
     setState(() {
-      _uuPcKeyboard = false;
+      _xiaPcKeyboard = false;
       _showEdit = false;
     });
     gFFI.invokeMethod("enable_soft_keyboard", false);
@@ -568,7 +568,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   Future<void> _confirmExit() async {
-    if (_uuCustomUi) {
+    if (_xiaCustomUi) {
       final alias = bind.mainGetPeerOptionSync(id: widget.id, key: 'alias');
       final ok = await xiaConfirmDisconnect(
         context,
@@ -611,7 +611,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         keyboardVisibilityController.isVisible && _showEdit;
     final showActionButton = !_showBar ||
         _showGestureHelp ||
-        (keyboardIsVisible && !_uuCustomUi);
+        (keyboardIsVisible && !_xiaCustomUi);
 
     return WillPopScope(
       onWillPop: () async {
@@ -698,7 +698,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   ],
                 )),
               ),
-              if (_uuCustomUi)
+              if (_xiaCustomUi)
                 Positioned(
                   top: 0,
                   left: 0,
@@ -710,9 +710,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                     onMore: _showXiaSessionPanel,
                   ),
                 ),
-              if (_uuCustomUi &&
+              if (_xiaCustomUi &&
                   _showBar &&
-                  !_uuPcKeyboard &&
+                  !_xiaPcKeyboard &&
                   !_showEdit &&
                   !_showGestureHelp)
                 _buildXiaFloatingToolbar(context),
@@ -763,8 +763,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   Widget getBottomAppBar() {
-    if (_uuCustomUi) {
-      if (_uuPcKeyboard) {
+    if (_xiaCustomUi) {
+      if (_xiaPcKeyboard) {
         return XiaPcKeyboard(
           ffi: gFFI,
           onImeKeyboard: _openXiaImeKeyboard,
@@ -877,7 +877,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       !gFFI.inputModel.relativeMouseMode.value;
 
   Widget _wrapTouchInput(Widget child) {
-    if (!_uuCustomUi) {
+    if (!_xiaCustomUi) {
       return RawTouchGestureDetectorRegion(child: child, ffi: gFFI);
     }
     return ValueListenableBuilder<XiaInputMode>(
@@ -898,7 +898,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         child: Stack(children: () {
           final paints = [
             ImagePaint(ffiModel: gFFI.ffiModel),
-            if (_uuCustomUi)
+            if (_xiaCustomUi)
               // 放在叠加层之前：按键映射、虚拟鼠标等控件优先接收触摸，
               // 其余区域的原始指针事件交给触控板处理。
               Positioned.fill(
@@ -916,7 +916,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               right: 10,
               child: QualityMonitor(gFFI.qualityMonitorModel),
             ),
-            if (!_uuCustomUi)
+            if (!_xiaCustomUi)
               Obx(() {
                 final chatKeyboardRequested =
                     gFFI.chatModel.softKeyboardRequested.value;
@@ -968,7 +968,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               ffi: gFFI,
             ));
           }
-          if (_uuCustomUi) {
+          if (_xiaCustomUi) {
             paints.add(Positioned.fill(
               child: ListenableBuilder(
                 listenable:
@@ -980,8 +980,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               ),
             ));
           }
-          if (_uuCustomUi &&
-              !_uuPcKeyboard &&
+          if (_xiaCustomUi &&
+              !_xiaPcKeyboard &&
               _showEdit &&
               keyboardVisibilityController.isVisible) {
             paints.add(Positioned(

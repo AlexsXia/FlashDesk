@@ -38,10 +38,20 @@ const double _kExpandedGap = 6;
 const double _kButtonExtent = 32;
 const double _kButtonGap = 8;
 const int _kButtonColumns = 3;
+const double _kScreenMargin = 8;
+
+/// Set once the user drags the capsule, so later resizes keep its position
+/// instead of snapping back to the top-right corner.
+bool _cmCapsuleMoved = false;
 
 Future<void> resizeCmCapsuleWindow(Size size) async {
   if (isWindows) {
-    await setWindowsCmWindowBounds(size);
+    await setWindowsCmWindowBounds(size,
+        keepPosition: _cmCapsuleMoved, margin: _kScreenMargin);
+  } else if (_cmCapsuleMoved) {
+    final bounds = await windowManager.getBounds();
+    await windowManager.setBounds(Rect.fromLTWH(
+        bounds.right - size.width, bounds.top, size.width, size.height));
   } else {
     await windowManager.setSizeAlignment(size, Alignment.topRight);
   }
@@ -287,29 +297,29 @@ class _CmCapsulePageState extends State<CmCapsulePage> with WindowListener {
   Future<void> _toggleExpanded(bool expanded) async {
     final model = gFFI.serverModel;
     final client = _currentClient(model);
-
-    Future<void> apply() async {
-      if (expanded) {
-        // Grow the window first so the button row fits on its first frame.
-        final size = _expandedSize(model, client);
-        _requestedWindowSize = size;
-        cmCapsuleDesiredSize.value = size;
-        await resizeCmCapsuleWindow(size);
-        if (!mounted) return;
-        cmCapsuleExpanded.value = true;
-      } else {
-        cmCapsuleExpanded.value = false;
-        _requestedWindowSize = kCmCapsuleWindowSize;
-        cmCapsuleDesiredSize.value = kCmCapsuleWindowSize;
-        await resizeCmCapsuleWindow(kCmCapsuleWindowSize);
-      }
+    if (expanded) {
+      // Grow the window first so the button row fits on its first frame.
+      final size = _expandedSize(model, client);
+      _requestedWindowSize = size;
+      cmCapsuleDesiredSize.value = size;
+      await resizeCmCapsuleWindow(size);
+      if (!mounted) return;
+      cmCapsuleExpanded.value = true;
+    } else {
+      cmCapsuleExpanded.value = false;
+      _requestedWindowSize = kCmCapsuleWindowSize;
+      cmCapsuleDesiredSize.value = kCmCapsuleWindowSize;
+      await resizeCmCapsuleWindow(kCmCapsuleWindowSize);
     }
+  }
 
-    if (client == null) {
-      await apply();
-      return;
+  Future<void> _startDragging() async {
+    _cmCapsuleMoved = true;
+    try {
+      await windowManager.startDragging();
+    } catch (e) {
+      debugPrint('Failed to drag the CM capsule: $e');
     }
-    checkClickTime(client.id, apply);
   }
 
   void _selectNextClient(ServerModel model) {
@@ -323,6 +333,7 @@ class _CmCapsulePageState extends State<CmCapsulePage> with WindowListener {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _toggleExpanded(true),
+      onPanStart: (_) => _startDragging(),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: Container(
@@ -370,21 +381,25 @@ class _CmCapsulePageState extends State<CmCapsulePage> with WindowListener {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            height: _kExpandedHeaderHeight,
-            child: Row(
-              children: [
-                _dot(client),
-                const SizedBox(width: 7),
-                Expanded(child: _labelArea(model, client)),
-                if (client != null &&
-                    client.authorized &&
-                    !client.disconnected) ...[
-                  const SizedBox(width: 6),
-                  _buildDisconnectButton(client),
+          GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onPanStart: (_) => _startDragging(),
+            child: SizedBox(
+              height: _kExpandedHeaderHeight,
+              child: Row(
+                children: [
+                  _dot(client),
+                  const SizedBox(width: 7),
+                  Expanded(child: _labelArea(model, client)),
+                  if (client != null &&
+                      client.authorized &&
+                      !client.disconnected) ...[
+                    const SizedBox(width: 6),
+                    _buildDisconnectButton(client),
+                  ],
+                  _buildCollapseButton(),
                 ],
-                _buildCollapseButton(),
-              ],
+              ),
             ),
           ),
           const SizedBox(height: _kExpandedGap),

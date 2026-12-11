@@ -21,14 +21,15 @@ signing key.
      match the running app.
    - On Windows the archive is placed in a temp helper directory. An MSI
      install (detected through the installer registry) uses the manifest's
-     MSI; a portable install uses the self-extracting exe.
+     MSI; any other install uses the manifest's setup exe, which runs the MSI
+     it embeds.
 5. The UI quits the app. A detached helper waits for the process to exit, then
    installs and reopens the app:
    - macOS moves the old bundle aside, moves the new one into place, and opens
      it with `open -n` after a short delay.
-   - Windows runs the portable packer with `--flashdesk-update` (which
-     extracts and launches the app), or runs the MSI through `msiexec` and then
-     starts the installed app. The MSI path asks for administrator permission.
+   - Windows runs the setup exe silently (`/S`), or the MSI through
+     `msiexec`, and then starts the installed app rather than the copy the
+     updater ran from. Both paths ask for administrator permission.
 
 Linux can check and download but not install in-app; `install_capable` and
 `install_impl` are the extension points.
@@ -49,9 +50,10 @@ Linux can check and download but not install in-app; `install_capable` and
 }
 ```
 
-The `msi_*` fields are optional and used only by Windows MSI installs; a
-manifest without them still updates portable installs. Manifests published
-before these fields existed parse unchanged.
+On Windows, `url` names the setup exe. The `msi_*` fields are optional and used
+only by Windows MSI installs, which run Windows Installer directly; a manifest
+without them still updates other installs through the setup exe. Manifests
+published before these fields existed parse unchanged.
 
 Targets: `darwin-arm64`, `darwin-amd64`, and placeholders for
 `windows-amd64` / `windows-arm64` / `linux-amd64` / `linux-arm64`.
@@ -73,8 +75,8 @@ Bump `RELEASE_VERSION` in `src/flashdesk_update.rs` together with `VERSION` in
 packages `flashdesk-<version>-darwin-arm64.zip`, signs
 `update-darwin-arm64.json`, and attaches both to the `v<version>` GitHub
 release together with the installers and `SHA256SUMS`. The release job also
-signs `update-windows-amd64.json` over `flashdesk-<version>-x86_64.exe`, and
-includes the MSI for MSI installs. The default source is
+signs `update-windows-amd64.json` over `flashdesk-<version>-x86_64-setup.exe`,
+and includes the MSI for MSI installs. The default source is
 `https://github.com/AlexsXia/FlashDesk/releases/latest/download/update-{target}.json`,
 so the newest non-prerelease release must carry the manifest.
 
@@ -136,10 +138,10 @@ the next check.
 
 - Automatic install is available on macOS and Windows; Linux can only download.
 - A Windows MSI install needs the manifest's `msi_*` fields. A self-hosted
-  manifest without them reports that the update has no MSI instead of
-  installing the portable exe over a per-machine install.
-- The Windows MSI install is per-machine, so `msiexec` asks for administrator
-  permission after the app exits. A portable install needs no elevation.
+  manifest without them reports that the update has no MSI; publish the MSI
+  with `--msi` to update MSI installs.
+- The Windows install is per-machine, so the setup exe and `msiexec` both ask
+  for administrator permission after the app exits.
 - A copy run from a read-only location (e.g. a mounted DMG) reports
   `not_writable` instead of installing.
 - The About/version display still shows the protocol version (`1.5.3`);

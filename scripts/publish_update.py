@@ -9,8 +9,9 @@ Produces the two files `src/flashdesk_update.rs` expects next to a release:
 The manifest holds the zip's URL, size, and an Ed25519 signature over its
 SHA-256 digest. The app verifies that signature with the public key compiled
 into `src/flashdesk_update.rs` before it installs anything. For Windows, pass
-the MSI with `--msi` so MSI installs update through Windows Installer instead
-of the portable packer; it is signed and recorded in the same manifest.
+the setup exe with `--archive` and the MSI with `--msi` so MSI installs update
+through Windows Installer directly; both are signed and recorded in the same
+manifest.
 
 Example:
 

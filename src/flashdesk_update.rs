@@ -33,7 +33,7 @@ use base::config::keys;
 
 /// Release version of this build, compared with the manifest's version.
 /// Keep in sync with `VERSION` in `.github/workflows/flashdesk-build.yml`.
-pub const RELEASE_VERSION: &str = "1.0.14";
+pub const RELEASE_VERSION: &str = "1.0.15";
 
 const UPDATE_PUBLIC_KEY: [u8; 32] = [
     243, 10, 36, 83, 64, 217, 147, 143, 19, 223, 140, 94, 38, 88, 233, 218, 251, 102, 216, 0, 116,
@@ -133,8 +133,12 @@ fn selected_archive(manifest: &UpdateManifest) -> ResultType<UpdateArchive<'_>> 
 
 #[cfg(target_os = "windows")]
 fn windows_update_is_msi() -> bool {
+    // An MSI install owns the service that accepts sessions even when the
+    // running GUI is a portable copy, so update it through the MSI; updating
+    // only the portable copy would leave the service and its `--server`/`--cm`
+    // processes on the old version.
     match crate::platform::is_msi_installed() {
-        Ok(is_msi) => is_msi && crate::platform::is_cur_exe_the_installed(),
+        Ok(is_msi) => is_msi,
         Err(err) => {
             log::debug!("[flashdesk-update] no MSI install state: {err}");
             false
@@ -216,11 +220,14 @@ pub fn check() {
             if !current(generation) {
                 return;
             }
+            let download_url = selected_archive(&manifest)
+                .map(|archive| archive.url.to_owned())
+                .unwrap_or_else(|_| manifest.url.clone());
             let mut state = STATE.lock().unwrap();
             state.phase = "available";
             state.version = Some(manifest.version.clone());
             state.notes = Some(manifest.notes.clone());
-            state.download_url = Some(manifest.url.clone());
+            state.download_url = Some(download_url);
             state.manifest = Some(manifest);
             state.downloaded = 0;
             state.total = 0;
@@ -572,11 +579,14 @@ fn remote_update_impl() -> ResultType<(bool, String)> {
     let Some(generation) = begin("downloading") else {
         bail!("设备正在执行其他更新，请稍后重试");
     };
+    let download_url = selected_archive(&manifest)
+        .map(|archive| archive.url.to_owned())
+        .unwrap_or_else(|_| manifest.url.clone());
     {
         let mut state = STATE.lock().unwrap();
         state.version = Some(manifest.version.clone());
         state.notes = Some(manifest.notes.clone());
-        state.download_url = Some(manifest.url.clone());
+        state.download_url = Some(download_url);
         state.manifest = Some(manifest.clone());
         state.downloaded = 0;
         state.total = 0;
@@ -919,7 +929,25 @@ if [ -n "$HOME" ] && mkdir -p "$HOME/Library/Logs/FlashDesk" 2>/dev/null \
     exec >>"$HOME/Library/Logs/FlashDesk/update.log" 2>&1
 fi
 echo "$(date '+%Y-%m-%d %H:%M:%S') waiting for pid $pid"
-while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+# The app can be spawned by `FlashDesk --server`, which never reaps exited
+# children, so the pid may linger as a zombie. `kill -0` still succeeds for a
+# zombie and would make this loop wait forever; treat zombie as exited.
+deadline=$(( $(date +%s) + 120 ))
+while :; do
+    state=$(ps -p "$pid" -o stat= 2>/dev/null)
+    if [ -z "$state" ]; then
+        break
+    fi
+    case "$state" in
+        *Z*) break ;;
+    esac
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+        echo "$(date '+%Y-%m-%d %H:%M:%S') the app is still running; keeping the current version"
+        rm -rf "$work"
+        exit 1
+    fi
+    sleep 0.1
+done
 echo "$(date '+%Y-%m-%d %H:%M:%S') swapping $target"
 if mv "$target" "$work/old"; then
     if ! mv "$new" "$target"; then
@@ -983,6 +1011,15 @@ if (Get-Process -Id $pidValue -ErrorAction SilentlyContinue) {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
     exit 1
 }
+# The updater can run from an older copy (for example a portable install)
+# while an MSI install owns the service; reopen the installed app when it
+# exists. It may appear only once the installer has run.
+function Get-LaunchApp {
+    if ($env:FLASHDESK_UPDATE_INSTALLED -and (Test-Path -LiteralPath $env:FLASHDESK_UPDATE_INSTALLED)) {
+        return $env:FLASHDESK_UPDATE_INSTALLED
+    }
+    return $env:FLASHDESK_UPDATE_APP
+}
 if ($kind -eq 'msi') {
     $msi = Join-Path $root 'update.msi'
     try {
@@ -993,15 +1030,16 @@ if ($kind -eq 'msi') {
         Write-UpdateLog "msiexec failed: $($_.Exception.Message)"
         $ok = $false
     }
-    Start-Process -FilePath $env:FLASHDESK_UPDATE_APP
+    Start-Process -FilePath (Get-LaunchApp)
     Write-UpdateLog $(if ($ok) { 'update installed; reopened the app' } else { 'update failed; reopened the current version' })
 } else {
-    $p = Start-Process -FilePath (Join-Path $root 'update.exe') -ArgumentList '--flashdesk-update' -PassThru -Wait
-    Write-UpdateLog "portable installer exited with $($p.ExitCode)"
-    $appName = [System.IO.Path]::GetFileNameWithoutExtension($env:FLASHDESK_UPDATE_APP)
+    $p = Start-Process -FilePath (Join-Path $root 'update.exe') -ArgumentList '/S' -Verb RunAs -PassThru -Wait
+    Write-UpdateLog "setup installer exited with $($p.ExitCode)"
+    $launch = Get-LaunchApp
+    $appName = [System.IO.Path]::GetFileNameWithoutExtension($launch)
     if ($p.ExitCode -ne 0 -or -not (Get-Process -Name $appName -ErrorAction SilentlyContinue)) {
-        Start-Process -FilePath $env:FLASHDESK_UPDATE_APP
-        Write-UpdateLog 'the new app did not start; reopened the current version'
+        Start-Process -FilePath $launch
+        Write-UpdateLog $(if ($p.ExitCode -eq 0) { 'update installed; reopened the app' } else { 'update failed; reopened the current version' })
     }
 }
 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -1017,6 +1055,9 @@ fn install_impl(archive: &Path) -> ResultType<()> {
         bail!("the downloaded update does not match this installation");
     }
     let app = std::env::current_exe()?;
+    // The setup exe may create the installed app only while it runs, so the
+    // helper reopens this path after the install, when it exists.
+    let installed = PathBuf::from(crate::platform::get_install_info().3);
     let work = std::env::temp_dir().join(format!("FlashDesk-update-{}", unique_suffix()));
     fs::create_dir(&work)?;
     let installer = work.join(if msi { "update.msi" } else { "update.exe" });
@@ -1045,6 +1086,7 @@ fn install_impl(archive: &Path) -> ResultType<()> {
             .arg(&script)
             .env("FLASHDESK_UPDATE_PID", std::process::id().to_string())
             .env("FLASHDESK_UPDATE_APP", &app)
+            .env("FLASHDESK_UPDATE_INSTALLED", &installed)
             .env("FLASHDESK_UPDATE_KIND", if msi { "msi" } else { "exe" })
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -1062,7 +1104,7 @@ fn install_impl(archive: &Path) -> ResultType<()> {
     }
     log::info!(
         "[flashdesk-update] started the Windows {} installer for {}",
-        if msi { "MSI" } else { "portable" },
+        if msi { "MSI" } else { "setup" },
         app.display()
     );
     Ok(())

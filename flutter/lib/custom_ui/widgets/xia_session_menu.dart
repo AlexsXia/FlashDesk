@@ -324,6 +324,15 @@ class _XiaSessionMenuState extends State<_XiaSessionMenu> {
     widget.page.ffi.recordingModel.toggle();
   }
 
+  void _toggleWindowMode() {
+    if (_pi.windowMode.value) {
+      bind.sessionExitWindowMode(sessionId: _sessionId);
+    } else {
+      bind.sessionRequestWindowList(sessionId: _sessionId);
+    }
+    _close();
+  }
+
   void _toggleFullscreen() {
     stateGlobal.setFullscreen(!stateGlobal.fullscreen.isTrue);
     setState(() {});
@@ -601,6 +610,19 @@ class _XiaSessionMenuState extends State<_XiaSessionMenu> {
         builder: (_) =>
             _groupRow(Icons.window_outlined, translate('Display mode'), 2),
       ),
+      if (_pi.platform == kPeerPlatformMacOS)
+        _MainEntry(
+          height: _rowHeight,
+          builder: (_) => _row(
+            icon: _pi.windowMode.value
+                ? Icons.close_fullscreen
+                : Icons.window_outlined,
+            label: _pi.windowMode.value
+                ? translate('Exit window mode')
+                : translate('Window mode'),
+            onTap: _toggleWindowMode,
+          ),
+        ),
       _MainEntry(
         height: _rowHeight,
         group: 3,

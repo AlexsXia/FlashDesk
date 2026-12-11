@@ -1227,5 +1227,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Opacity", "不透明度"),
         ("Wheel position", "轮盘位置"),
         ("Wheel settings", "轮盘设置"),
+        ("Window mode", "窗口模式"),
+        ("Exit window mode", "退出窗口模式"),
+        ("Select a window to open separately", "选择要单独打开的窗口"),
+        ("No windows available", "没有可用的窗口"),
     ].iter().cloned().collect();
 }

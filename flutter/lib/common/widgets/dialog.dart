@@ -2493,8 +2493,8 @@ void showWindowListDialog(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            msgboxContent(
-                    '', 'Window mode', 'Select a window to open separately')
+            msgboxContent('', translate('Window mode'),
+                    translate('Select a window to open separately'))
                 .marginOnly(bottom: 12),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 380),

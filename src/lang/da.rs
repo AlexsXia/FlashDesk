@@ -1227,5 +1227,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Opacity", ""),
         ("Wheel position", ""),
         ("Wheel settings", ""),
+        ("Window mode", ""),
+        ("Exit window mode", ""),
+        ("Select a window to open separately", ""),
+        ("No windows available", ""),
     ].iter().cloned().collect();
 }

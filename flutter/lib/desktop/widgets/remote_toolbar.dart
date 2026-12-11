@@ -3015,7 +3015,8 @@ class _WindowModeMenu extends StatelessWidget {
       if (pi.platform != kPeerPlatformMacOS) return const Offstage();
       final active = pi.windowMode.value;
       return _IconMenuButton(
-        tooltip: active ? 'Exit window mode' : 'Window mode',
+        tooltip:
+            active ? translate('Exit window mode') : translate('Window mode'),
         color: _ToolbarTheme.blueColor,
         hoverColor: _ToolbarTheme.hoverBlueColor,
         onPressed: () {

@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
 import 'package:flutter_hbb/models/model.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 
 import '../design/xia_tokens.dart';
@@ -42,6 +44,14 @@ class _XiaSessionCapsuleState extends State<XiaSessionCapsule> {
       anchorRect: rect,
       onExit: widget.onExit,
     ));
+  }
+
+  void _toggleWindowMode() {
+    if (_ffi.ffiModel.pi.windowMode.value) {
+      bind.sessionExitWindowMode(sessionId: _ffi.sessionId);
+    } else {
+      bind.sessionRequestWindowList(sessionId: _ffi.sessionId);
+    }
   }
 
   @override
@@ -174,6 +184,16 @@ class _XiaSessionCapsuleState extends State<XiaSessionCapsule> {
               compact: true,
             ),
           ],
+          if (_ffi.ffiModel.pi.platform == kPeerPlatformMacOS)
+            _iconButton(
+              icon: _ffi.ffiModel.pi.windowMode.value
+                  ? Icons.close_fullscreen
+                  : Icons.window_outlined,
+              tooltip: _ffi.ffiModel.pi.windowMode.value
+                  ? translate('Exit window mode')
+                  : translate('Window mode'),
+              onTap: _toggleWindowMode,
+            ),
           Container(
             width: 1,
             height: 16,

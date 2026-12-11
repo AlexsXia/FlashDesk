@@ -89,6 +89,16 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # The December 2025 windows-2022 image dropped `unzip` from Git Bash
+      # (https://github.com/actions/runner-images/issues/15504), and it no longer
+      # preinstalls Flutter 3.24.5, so flutter-action must download and unzip the
+      # SDK on every run.
+      - name: Ensure unzip for flutter-action
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+          }
+
       - name: Install flutter
         id: flutter
         uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0

@@ -22,8 +22,8 @@ use crate::{
     },
     display_service, ipc, privacy_mode, video_service, VERSION,
 };
-#[cfg(target_os = "macos")]
-use crate::platform::macos::window_capture::WindowGeometry;
+#[cfg(any(target_os = "macos", windows))]
+use crate::platform::window_capture::WindowGeometry;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 use crate::{common::DEVICE_NAME, flutter::connection_manager::start_channel};
 use cidr_utils::cidr::IpCidr;
@@ -364,7 +364,7 @@ struct WindowModeState {
     width: i32,
     height: i32,
     service_name: String,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     live_geometry: Arc<Mutex<WindowGeometry>>,
 }
 
@@ -3241,6 +3241,10 @@ impl Connection {
                         } else {
                             self.retina.on_mouse_event(&mut me, self.display_idx);
                         }
+                        #[cfg(windows)]
+                        if self.window_mode.is_some() {
+                            self.handle_window_mouse(&mut me);
+                        }
                         self.input_mouse(
                             me,
                             self.inner.id(),
@@ -3255,6 +3259,10 @@ impl Connection {
                             self.handle_window_mouse(&mut me);
                         } else {
                             self.retina.on_mouse_event(&mut me, self.display_idx);
+                        }
+                        #[cfg(windows)]
+                        if self.window_mode.is_some() {
+                            self.handle_window_mouse(&mut me);
                         }
                         self.input_mouse(
                             me,
@@ -4719,8 +4727,8 @@ impl Connection {
             return;
         }
         let mut windows = Vec::new();
-        #[cfg(target_os = "macos")]
-        match tokio::task::spawn_blocking(crate::platform::macos::window_capture::list_windows).await
+        #[cfg(any(target_os = "macos", windows))]
+        match tokio::task::spawn_blocking(crate::platform::window_capture::list_windows).await
         {
             Ok(Ok(entries)) => {
                 windows = entries
@@ -4753,7 +4761,7 @@ impl Connection {
     }
 
     async fn handle_enter_window_mode(&mut self, req: WindowModeRequest) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         {
             if !self.is_remote() || self.view_camera || self.terminal {
                 return;
@@ -4766,7 +4774,7 @@ impl Connection {
                 return;
             }
             let entry = match tokio::task::spawn_blocking(move || {
-                crate::platform::macos::window_capture::find_window(window_id)
+                crate::platform::window_capture::find_window(window_id)
             })
             .await
             {
@@ -4815,7 +4823,7 @@ impl Connection {
                 }
             }
             let live_geometry =
-                crate::platform::macos::window_capture::register_window(window_id, entry.geometry);
+                crate::platform::window_capture::register_window(window_id, entry.geometry);
             let title = entry.title.clone();
             self.window_mode = Some(WindowModeState {
                 window_id,
@@ -4829,16 +4837,16 @@ impl Connection {
             self.send_window_mode_msg(true, Some((window_id, title.clone(), entry.app_name)))
                 .await;
             self.send_window_display(&title).await;
-            crate::platform::macos::window_capture::activate_app(entry.pid);
+            crate::platform::window_capture::activate_window(window_id, entry.pid);
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", windows)))]
         {
             let _ = req;
         }
     }
 
     async fn handle_exit_window_mode(&mut self) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         {
             let Some(state) = self.window_mode.take() else {
                 return;
@@ -4856,7 +4864,7 @@ impl Connection {
                 }
                 lock.subscribe(&monitor_name, self.inner.clone(), true);
             }
-            crate::platform::macos::window_capture::unregister_window(state.window_id);
+            crate::platform::window_capture::unregister_window(state.window_id);
             self.send_window_mode_msg(false, None).await;
             let displays = display_service::get_sync_displays();
             if displays.is_empty() {
@@ -4890,7 +4898,7 @@ impl Connection {
         }
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     async fn send_window_display(&mut self, title: &str) {
         let Some(state) = self.window_mode.as_ref() else {
             return;
@@ -4950,7 +4958,7 @@ impl Connection {
         self.send(msg).await;
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     fn handle_window_mouse(&mut self, me: &mut MouseEvent) {
         let Some(state) = self.window_mode.as_ref() else {
             return;
@@ -4974,7 +4982,7 @@ impl Connection {
             }
         }
         if event_type == crate::input::MOUSE_TYPE_DOWN {
-            crate::platform::macos::window_capture::activate_app(state.pid);
+            crate::platform::window_capture::activate_window(state.window_id, state.pid);
         }
     }
 

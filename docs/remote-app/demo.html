@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>远程应用窗口 · FlashDesk 交互演示</title>
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="viewport">
+  <div class="stage" id="stage">
+    <div class="wallpaper"></div>
+
+    <div class="menubar" id="menubar">
+      <div class="mb-left">
+        <div class="mb-item apple" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M16.7 12.9c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-2.9.9-3.7 2.2-1.6 2.7-.4 6.8 1.1 9 .7 1.1 1.6 2.3 2.8 2.2 1.1 0 1.5-.7 2.9-.7s1.7.7 2.9.7c1.2 0 2-1.1 2.7-2.2.9-1.2 1.2-2.4 1.2-2.5-.1 0-2.1-.8-2.1-3.5zM14.4 5.5c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.1 1.8-1 2.9 1.1.1 2.2-.6 2.8-1.4z"/></svg>
+        </div>
+        <div class="mb-item app-name" id="mbAppName">Google Chrome</div>
+        <div class="mb-item">文件</div>
+        <div class="mb-item">编辑</div>
+        <div class="mb-item">显示</div>
+        <div class="mb-item">窗口</div>
+        <div class="mb-item">帮助</div>
+      </div>
+      <div class="mb-right">
+        <button class="status-item" id="statusItem" title="FlashDesk 远程状态"><span class="live-dot"></span>远程</button>
+        <span class="mb-glyph" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 18.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5.3 15.1a9.5 9.5 0 0 1 13.4 0l-1.4 1.4a7.5 7.5 0 0 0-10.6 0l-1.4-1.4zm-3-3a13.7 13.7 0 0 1 19.4 0l-1.4 1.4a11.7 11.7 0 0 0-16.6 0l-1.4-1.4z"/></svg>
+        </span>
+        <span class="mb-glyph" aria-hidden="true">
+          <svg viewBox="0 0 30 14" width="24" height="12"><rect x="1" y="1" width="24" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-opacity=".55"/><rect x="3" y="3" width="19" height="8" rx="2" fill="currentColor"/><path d="M27 5v4c1.2-.3 1.8-1 1.8-2S28.2 5.3 27 5z" fill="currentColor" fill-opacity=".55"/></svg>
+        </span>
+        <div class="mb-item clock" id="clock">周一 14:32</div>
+      </div>
+    </div>
+
+    <div class="desk-icons" id="deskIcons">
+      <div class="desk-icon"><span class="folder"></span><span>Macintosh HD</span></div>
+    </div>
+
+    <div class="window" id="win" data-mode="app">
+      <div class="titlebar" id="titlebar">
+        <div class="traffic" id="traffic">
+          <button class="light close" data-win="close" aria-label="断开并关闭窗口"><i></i></button>
+          <button class="light min" data-win="min" aria-label="最小化"><i></i></button>
+          <button class="light max" data-win="max" aria-label="全屏"><i></i></button>
+        </div>
+        <div class="wintitle" id="wintitle">Google Chrome — 远程应用模式</div>
+        <div class="winmeta"><span class="live-dot"></span><span id="latency">28 ms</span></div>
+      </div>
+
+      <div class="content" id="content">
+        <div class="layer chrome-layer" id="chromeLayer">
+          <div class="chrome">
+            <div class="tabstrip">
+              <div class="tab active"><span class="favicon"></span><span class="tab-title">远程应用窗口 — FlashDesk</span><span class="tab-x">×</span></div>
+              <div class="tab"><span class="favicon alt"></span><span class="tab-title">新标签页</span></div>
+              <button class="tab-plus" aria-label="新建标签页">+</button>
+              <div class="tab-fill"></div>
+            </div>
+            <div class="chrome-toolbar">
+              <div class="nav-icons"><span>←</span><span class="dim">→</span><span>⟳</span></div>
+              <div class="omnibox"><span class="lock">⌂</span><span class="url">flashdesk.cn/remote-app</span><span class="star">☆</span></div>
+              <div class="avatar">S</div>
+            </div>
+            <div class="page">
+              <div class="page-inner">
+                <div class="kicker">FlashDesk · 远程应用模式</div>
+                <h1>把远程应用，变成你自己的窗口</h1>
+                <p class="lead">只串流一个应用窗口。它落在本地桌面上，有独立的 Dock 图标、独立的 ⌘Tab 条目，尺寸就是它原本的尺寸。</p>
+                <div class="cards">
+                  <div class="card"><div class="card-icon">◫</div><h3>像原生窗口</h3><p>独立 Dock 图标与 ⌘Tab 条目，拖动、最小化、全屏都走本地窗口系统。</p></div>
+                  <div class="card"><div class="card-icon">⇱</div><h3>一键回到整屏</h3><p>同一个会话切回完整桌面，再点一下又能把窗口“摘”出来。</p></div>
+                  <div class="card"><div class="card-icon">◧</div><h3>多窗口并行</h3><p>每个远程应用窗口一个宿主进程，互不打扰，各自独立。</p></div>
+                </div>
+                <h2>和整屏远程有什么不同？</h2>
+                <ul class="compare">
+                  <li><b>只编码一个窗口</b><span>带宽与被控端 GPU 占用随窗口大小下降，不再传整块屏幕。</span></li>
+                  <li><b>窗口就是坐标原点</b><span>鼠标坐标以远端窗口客户区为基准，点哪打哪，不依赖整屏映射。</span></li>
+                  <li><b>本地窗口身份</b><span>Dock、⌘Tab、通知角标都由本地窗口系统接管，远端只是内容。</span></li>
+                </ul>
+                <div class="callout">这是演示页面：你现在看到的“网页”，是远端 Chrome 窗口内容的占位。拖动标题栏移动窗口，悬停右上角试试远程工具条。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="layer desktop-layer" id="desktopLayer" aria-hidden="true">
+          <div class="win-desktop">
+            <div class="win-icons">
+              <div class="win-icon"><span class="wi pc"></span><span>此电脑</span></div>
+              <div class="win-icon"><span class="wi bin"></span><span>回收站</span></div>
+            </div>
+            <div class="deskwin explorer" id="explorerWin">
+              <div class="dw-titlebar"><span class="dw-app">文件资源管理器</span><span class="dw-controls">— □ ×</span></div>
+              <div class="dw-body">
+                <div class="dw-side"><div class="dw-side-item active">快速访问</div><div class="dw-side-item">桌面</div><div class="dw-side-item">下载</div><div class="dw-side-item">文档</div><div class="dw-side-item">此电脑</div></div>
+                <div class="dw-main"><div class="dw-path">此电脑 › 桌面</div><div class="dw-files"><span class="file"></span><span class="file"></span><span class="file"></span><span class="file"></span></div></div>
+              </div>
+            </div>
+            <div class="deskwin chrome-mini" id="chromeMini">
+              <div class="cm-tabs"><span class="cm-tab active">远程应用窗口</span><span class="cm-tab">新标签页</span></div>
+              <div class="cm-bar"><span class="cm-dot"></span><span class="cm-url">flashdesk.cn/remote-app</span></div>
+              <div class="cm-page"><div class="cm-h">把远程应用，变成你自己的窗口</div><div class="cm-p"></div><div class="cm-p short"></div><div class="cm-cards"><span></span><span></span><span></span></div></div>
+            </div>
+            <div class="win-taskbar">
+              <div class="tb-center">
+                <span class="tb-start"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4cc2ff" d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg></span>
+                <span class="tb-search">⌕</span>
+                <span class="tb-app app-chrome"></span>
+                <span class="tb-app app-explorer"></span>
+                <span class="tb-app app-code"></span>
+              </div>
+              <div class="tb-tray"><span>⌃</span><span>▲</span><span class="tb-clock">14:32<br><small>2026/12/10</small></span></div>
+            </div>
+            <div class="desktop-pill">完整桌面模式<button id="desktopBackBtn">回到 Chrome 窗口</button></div>
+          </div>
+        </div>
+
+        <div class="hoverbar" id="hoverbar">
+          <span class="mode-pill" id="modePill">应用窗口</span>
+          <span class="hb-sep"></span>
+          <button data-act="picker" title="选择远程窗口"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M3.5 9.5h17"/></svg>窗口</button>
+          <button data-act="fullscreen" title="本地全屏"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>全屏</button>
+          <button data-act="mode" id="modeBtn" title="切换完整桌面"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4.5" width="18" height="12" rx="1.8"/><path d="M8 20h8M12 16.5V20"/></svg><span id="modeBtnLabel">整屏</span></button>
+          <button data-act="disconnect" class="danger" title="断开连接"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg>断开</button>
+        </div>
+
+        <div class="connecting" id="connecting" hidden>
+          <span class="chrome-logo big"></span>
+          <div class="connecting-spinner"></div>
+          <div class="connecting-title">正在连接 DESKTOP-8F3K2…</div>
+          <div class="connecting-sub">窗口：Google Chrome · flashdesk.cn/remote-app</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" hidden><span id="toastText"></span><button id="toastAction" hidden></button><button class="toast-x" id="toastClose">×</button></div>
+
+    <div class="notif-stack" id="notifStack" hidden>
+      <div class="notif-head"><span>通知</span><button id="notifClear">清除全部</button></div>
+      <div class="notif-card" data-notif="1"><div class="nc-icon"><span class="chrome-logo"></span></div><div class="nc-body"><div class="nc-app">Google Chrome<span class="nc-time">2 分钟前</span></div><div class="nc-title">设计评审已开始</div><div class="nc-text">FlashDesk 团队：远程应用窗口方案评审，会议室 A。</div></div></div>
+      <div class="notif-card" data-notif="2"><div class="nc-icon"><span class="chrome-logo"></span></div><div class="nc-body"><div class="nc-app">Google Chrome<span class="nc-time">10 分钟前</span></div><div class="nc-title">GitHub · 拉取请求已合并</div><div class="nc-text">feat(multi-window)：每个连接一个独立窗口 #16962。</div></div></div>
+      <div class="notif-card" data-notif="3"><div class="nc-icon"><span class="chrome-logo"></span></div><div class="nc-body"><div class="nc-app">Google Chrome<span class="nc-time">30 分钟前</span></div><div class="nc-title">日历 · 15:00 产品周会</div><div class="nc-text">还有 28 分钟，点击加入会议。</div></div></div>
+      <div class="notif-note">概念演示：真实版本中通知中继受被控端平台限制</div>
+    </div>
+
+    <div class="dock" id="dock">
+      <button class="dock-icon finder" data-dock="finder" title="访达"><span class="finder-face"><i class="eye l"></i><i class="eye r"></i><i class="smile"></i></span></button>
+      <button class="dock-icon chrome" id="dockChrome" data-dock="chrome" title="Google Chrome（远程应用）"><span class="chrome-logo"></span><span class="badge" id="chromeBadge">3</span><span class="dock-dot"></span></button>
+      <button class="dock-icon flashdesk" id="dockFlashdesk" data-dock="flashdesk" title="FlashDesk"><span class="fd-bolt"><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff"><path d="M13.5 2 4 14h6l-1.5 8L20 9h-6.5z"/></svg></span><span class="dock-dot"></span></button>
+      <div class="dock-sep"></div>
+      <button class="dock-icon trash" data-dock="trash" title="废纸篓"><span class="trash-glyph">🗑</span></button>
+    </div>
+
+    <div class="demo-panel" id="demoPanel">
+      <div class="dp-head"><span class="dp-title">演示控制</span><span class="dp-sub">可点击</span><button class="dp-toggle" id="dpToggle" aria-label="收起">−</button></div>
+      <div class="dp-body" id="dpBody">
+        <button data-demo="picker">选择窗口</button>
+        <button data-demo="mode" id="demoModeBtn">完整桌面</button>
+        <button data-demo="switcher">⌘⇥ 切换器</button>
+        <button data-demo="notif" id="demoNotifBtn">通知 3</button>
+        <button data-demo="reset">重置</button>
+      </div>
+      <div class="dp-hint">拖动标题栏移动窗口；悬停窗口右上角出现远程工具条。</div>
+    </div>
+
+    <div class="overlay" id="pickerOverlay" hidden>
+      <div class="picker" role="dialog" aria-label="选择远程应用窗口">
+        <div class="picker-head">
+          <div>
+            <div class="picker-title">选择远程应用窗口</div>
+            <div class="picker-sub">DESKTOP-8F3K2 · Windows 11 · <span class="live-dot"></span> 28 ms</div>
+          </div>
+          <button class="icon-btn" id="pickerClose" aria-label="关闭">×</button>
+        </div>
+        <div class="picker-search"><span class="ps-icon">⌕</span><input id="pickerSearch" placeholder="搜索窗口或应用" autocomplete="off"></div>
+        <div class="picker-list" id="pickerList">
+          <div class="pick-row current" data-window="chrome-1" data-tags="chrome google 远程应用窗口 flashdesk">
+            <span class="pick-icon"><span class="chrome-logo"></span></span>
+            <div class="pick-main"><div class="pick-title">远程应用窗口 — FlashDesk</div><div class="pick-sub">Google Chrome · 1200 × 800</div></div>
+            <span class="pick-tag">已打开</span>
+          </div>
+          <div class="pick-row" data-window="chrome-2" data-tags="chrome google github 拉取请求">
+            <span class="pick-icon"><span class="chrome-logo"></span></span>
+            <div class="pick-main"><div class="pick-title">GitHub — 拉取请求 · flashdesk</div><div class="pick-sub">Google Chrome · 1440 × 900</div></div>
+          </div>
+          <div class="pick-row disabled" data-tags="微信 wechat">
+            <span class="pick-icon wechat"><span>微</span></span>
+            <div class="pick-main"><div class="pick-title">微信</div><div class="pick-sub">微信 · 900 × 700 · 演示中未接入</div></div>
+          </div>
+          <div class="pick-row disabled" data-tags="code vscode 编辑器 flashdesk">
+            <span class="pick-icon vscode"><span>⌁</span></span>
+            <div class="pick-main"><div class="pick-title">flashdesk — main.rs</div><div class="pick-sub">Visual Studio Code · 1440 × 900 · 演示中未接入</div></div>
+          </div>
+        </div>
+        <div class="picker-foot">
+          <button class="ghost" id="pickerDesktop">整屏连接</button>
+          <div class="foot-note">窗口列表实时来自被控端枚举 · 每窗口独立会话</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay switcher-overlay" id="switcherOverlay" hidden>
+      <div class="switcher" role="dialog" aria-label="应用切换器">
+        <div class="sw-item" data-sw="finder" title="访达"><span class="dock-icon finder small"><span class="finder-face"><i class="eye l"></i><i class="eye r"></i><i class="smile"></i></span></span></div>
+        <div class="sw-item selected" data-sw="chrome" title="Google Chrome"><span class="dock-icon chrome small"><span class="chrome-logo"></span></span><span class="sw-label">Google Chrome<small>远程应用</small></span></div>
+        <div class="sw-item" data-sw="flashdesk" title="FlashDesk"><span class="dock-icon flashdesk small"><span class="fd-bolt"><svg viewBox="0 0 24 24" width="20" height="20" fill="#fff"><path d="M13.5 2 4 14h6l-1.5 8L20 9h-6.5z"/></svg></span></span><span class="sw-label">FlashDesk<small>主应用</small></span></div>
+        <div class="sw-caption" id="swCaption">Google Chrome · 远程应用</div>
+      </div>
+    </div>
+
+    <div class="menu-pop" id="statusMenu" hidden>
+      <button data-menu="picker">选择远程窗口…</button>
+      <button data-menu="mode" id="statusModeItem">切换到完整桌面</button>
+      <button data-menu="notif">通知 <span class="menu-badge" id="menuBadge">3</span></button>
+      <div class="menu-sep"></div>
+      <button data-menu="disconnect" class="menu-danger">断开连接</button>
+    </div>
+  </div>
+</div>
+<script src="demo.js"></script>
+</body>
+</html>

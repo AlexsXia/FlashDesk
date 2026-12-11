@@ -605,10 +605,10 @@ fn get_capturer(
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn get_capturer_window(window_id: usize) -> ResultType<CapturerInfo> {
     let (capturer, geometry, _pid) =
-        crate::platform::macos::window_capture::create_capturer(window_id as u32)?;
+        crate::platform::window_capture::create_capturer(window_id as u32)?;
     let geometry = *geometry.lock().unwrap();
     Ok(CapturerInfo {
         origin: (geometry.x, geometry.y),
@@ -622,9 +622,9 @@ fn get_capturer_window(window_id: usize) -> ResultType<CapturerInfo> {
     })
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn get_capturer_window(_window_id: usize) -> ResultType<CapturerInfo> {
-    bail!("Window capture is only supported on macOS")
+    bail!("Window capture is not supported on this platform")
 }
 
 fn run(vs: VideoService) -> ResultType<()> {

@@ -610,7 +610,8 @@ class _XiaSessionMenuState extends State<_XiaSessionMenu> {
         builder: (_) =>
             _groupRow(Icons.window_outlined, translate('Display mode'), 2),
       ),
-      if (_pi.platform == kPeerPlatformMacOS)
+      if (_pi.platform == kPeerPlatformMacOS ||
+          _pi.platform == kPeerPlatformWindows)
         _MainEntry(
           height: _rowHeight,
           builder: (_) => _row(

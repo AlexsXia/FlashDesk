@@ -98,6 +98,7 @@ use winreg::{enums::*, RegKey};
 
 mod acl;
 pub(crate) mod explorer_drop;
+pub mod window_capture;
 pub(crate) mod installer_files;
 mod installer_handoff;
 mod installer_shell;

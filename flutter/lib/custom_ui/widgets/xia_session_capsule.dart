@@ -193,7 +193,8 @@ class _XiaSessionCapsuleState extends State<XiaSessionCapsule> {
               compact: true,
             ),
           ],
-          if (_ffi.ffiModel.pi.platform == kPeerPlatformMacOS)
+          if (_ffi.ffiModel.pi.platform == kPeerPlatformMacOS ||
+              _ffi.ffiModel.pi.platform == kPeerPlatformWindows)
             _iconButton(
               icon: _ffi.ffiModel.pi.windowMode.value
                   ? Icons.close_fullscreen

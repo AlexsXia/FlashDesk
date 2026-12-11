@@ -334,7 +334,7 @@ pub fn create_capturer(
     }
 }
 
-pub fn activate_app(pid: i32) {
+pub fn activate_window(_window_id: u32, pid: i32) {
     if pid <= 0 {
         return;
     }

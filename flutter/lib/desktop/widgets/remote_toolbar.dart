@@ -3012,7 +3012,10 @@ class _WindowModeMenu extends StatelessWidget {
       final pi = ffi.ffiModel.pi;
       // Track the peer info sync so the button appears once the platform is known.
       pi.displaysCount.value;
-      if (pi.platform != kPeerPlatformMacOS) return const Offstage();
+      if (pi.platform != kPeerPlatformMacOS &&
+          pi.platform != kPeerPlatformWindows) {
+        return const Offstage();
+      }
       final active = pi.windowMode.value;
       return _IconMenuButton(
         tooltip:

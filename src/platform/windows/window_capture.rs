@@ -19,9 +19,10 @@ use winapi::{
         dwmapi::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS},
         winnt::PVOID,
         winuser::{
-            BringWindowToTop, EnumWindows, GetClassNameW, GetWindowLongW, GetWindowRect,
-            GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
-            IsWindowVisible, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, SW_RESTORE,
+            BringWindowToTop, CloseDesktop, EnumDesktopWindows, EnumWindows, GetClassNameW,
+            GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+            GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, OpenInputDesktop,
+            SetForegroundWindow, ShowWindow, DESKTOP_ENUMERATE, GWL_EXSTYLE, SW_RESTORE,
             WS_EX_TOOLWINDOW,
         },
     },
@@ -225,6 +226,9 @@ unsafe extern "system" fn enum_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
 }
 
 pub fn list_windows() -> ResultType<Vec<WindowEntry>> {
+    // The installed service starts --server on its own desktop; enumeration and
+    // capture must run on the user's input desktop.
+    super::try_change_desktop();
     if !capture_allowed() {
         return Ok(Vec::new());
     }
@@ -234,10 +238,23 @@ pub fn list_windows() -> ResultType<Vec<WindowEntry>> {
         entries: Vec::new(),
     };
     unsafe {
-        EnumWindows(
-            Some(enum_window),
-            &mut context as *mut EnumContext as LPARAM,
-        );
+        // EnumWindows only enumerates the calling thread's desktop; use the
+        // input desktop explicitly in case try_change_desktop() could not
+        // switch this thread.
+        let desktop = OpenInputDesktop(0, FALSE, DESKTOP_ENUMERATE);
+        if desktop.is_null() {
+            EnumWindows(
+                Some(enum_window),
+                &mut context as *mut EnumContext as LPARAM,
+            );
+        } else {
+            EnumDesktopWindows(
+                desktop,
+                Some(enum_window),
+                &mut context as *mut EnumContext as LPARAM,
+            );
+            CloseDesktop(desktop);
+        }
     }
     let mut entries = context.entries;
     entries.sort_by(|a, b| {
@@ -250,6 +267,7 @@ pub fn list_windows() -> ResultType<Vec<WindowEntry>> {
 }
 
 pub fn find_window(window_id: u32) -> ResultType<Option<WindowEntry>> {
+    super::try_change_desktop();
     if !capture_allowed() {
         return Ok(None);
     }
@@ -281,6 +299,7 @@ pub fn unregister_window(window_id: u32) {
 pub fn create_capturer(
     window_id: u32,
 ) -> ResultType<(Box<dyn TraitCapturer>, Arc<Mutex<WindowGeometry>>, i32)> {
+    super::try_change_desktop();
     let hwnd = hwnd_from_id(window_id);
     let mut app_names = HashMap::new();
     let entry = unsafe { window_entry(hwnd, std::process::id(), &mut app_names) }

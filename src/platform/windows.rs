@@ -4753,6 +4753,48 @@ pub fn is_msi_installed() -> std::io::Result<bool> {
         == install_key.get_value::<u32, _>(REG_NAME_WINDOWS_INSTALLER)?)
 }
 
+/// Directory the Windows service actually runs from. An update has to install
+/// there, otherwise the new GUI and the service's `--server`/`--cm` split into
+/// two versions.
+pub fn service_install_dir() -> Option<PathBuf> {
+    let app_name = crate::get_app_name();
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let key = hklm
+        .open_subkey(format!("SYSTEM\\CurrentControlSet\\Services\\{app_name}"))
+        .ok()?;
+    let image_path: String = key.get_value("ImagePath").ok()?;
+    service_dir_from_image_path(&image_path)
+}
+
+fn service_dir_from_image_path(image_path: &str) -> Option<PathBuf> {
+    let image_path = image_path.trim();
+    let exe = if let Some(rest) = image_path.strip_prefix('"') {
+        rest.split('"').next()?
+    } else {
+        image_path.split(" --").next().unwrap_or(image_path).trim()
+    };
+    let exe = exe.strip_prefix("\\??\\").unwrap_or(exe);
+    Path::new(exe).parent().map(Path::to_path_buf)
+}
+
+#[cfg(test)]
+mod service_install_dir_tests {
+    use super::service_dir_from_image_path;
+    use std::path::PathBuf;
+
+    #[test]
+    fn parses_quoted_and_native_service_image_paths() {
+        assert_eq!(
+            service_dir_from_image_path(r#""C:\Program Files\FlashDesk\FlashDesk.exe" --service"#),
+            Some(PathBuf::from(r"C:\Program Files\FlashDesk"))
+        );
+        assert_eq!(
+            service_dir_from_image_path(r"\??\D:\app\flashdesk\FlashDesk.exe --service"),
+            Some(PathBuf::from(r"D:\app\flashdesk"))
+        );
+    }
+}
+
 pub fn is_cur_exe_the_installed() -> bool {
     let (_, _, _, exe) = get_install_info();
     // Check if is installed, because `exe` is the default path if is not installed.

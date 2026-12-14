@@ -990,7 +990,8 @@ exit 1
 
 /// Waits for this process to exit, installs the update, and relaunches the app.
 #[cfg(target_os = "windows")]
-const WINDOWS_INSTALL_SCRIPT: &str = r#"$ErrorActionPreference = 'SilentlyContinue'
+const WINDOWS_INSTALL_SCRIPT: &str = r#"param([string]$InstallDir = '')
+$ErrorActionPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logDir = Join-Path $env:LOCALAPPDATA 'FlashDesk'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -1000,7 +1001,12 @@ function Write-UpdateLog($message) {
 }
 $pidValue = [int]$env:FLASHDESK_UPDATE_PID
 $kind = $env:FLASHDESK_UPDATE_KIND
-Write-UpdateLog "helper started; waiting for pid $pidValue ($kind)"
+$serviceName = [System.IO.Path]::GetFileNameWithoutExtension($env:FLASHDESK_UPDATE_APP)
+$target = $InstallDir
+if (-not $target) {
+    $target = Split-Path -Parent $env:FLASHDESK_UPDATE_APP
+}
+Write-UpdateLog "helper started; waiting for pid $pidValue ($kind), install dir $target"
 $deadline = (Get-Date).AddMinutes(2)
 while ((Get-Date) -lt $deadline) {
     if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) { break }
@@ -1015,6 +1021,12 @@ if (Get-Process -Id $pidValue -ErrorAction SilentlyContinue) {
 # while an MSI install owns the service; reopen the installed app when it
 # exists. It may appear only once the installer has run.
 function Get-LaunchApp {
+    if ($target) {
+        $candidate = Join-Path $target (Split-Path -Leaf $env:FLASHDESK_UPDATE_APP)
+        if (Test-Path -LiteralPath $candidate) {
+            return $candidate
+        }
+    }
     if ($env:FLASHDESK_UPDATE_INSTALLED -and (Test-Path -LiteralPath $env:FLASHDESK_UPDATE_INSTALLED)) {
         return $env:FLASHDESK_UPDATE_INSTALLED
     }
@@ -1022,8 +1034,12 @@ function Get-LaunchApp {
 }
 if ($kind -eq 'msi') {
     $msi = Join-Path $root 'update.msi'
+    $msiArgs = @('/i', ('"' + $msi + '"'), '/qn', 'LAUNCH_TRAY_APP=N', 'REBOOT=ReallySuppress', '/norestart')
+    if ($target) {
+        $msiArgs += ('INSTALLFOLDER_INNER="' + $target + '"')
+    }
     try {
-        $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', ('"' + $msi + '"'), '/qn', 'LAUNCH_TRAY_APP=N', 'REBOOT=ReallySuppress', '/norestart') -Verb RunAs -Wait -PassThru -ErrorAction Stop
+        $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList $msiArgs -Verb RunAs -Wait -PassThru -ErrorAction Stop
         Write-UpdateLog "msiexec exited with $($p.ExitCode)"
         $ok = @(0, 1641, 3010) -contains $p.ExitCode
     } catch {
@@ -1033,7 +1049,11 @@ if ($kind -eq 'msi') {
     Start-Process -FilePath (Get-LaunchApp)
     Write-UpdateLog $(if ($ok) { 'update installed; reopened the app' } else { 'update failed; reopened the current version' })
 } else {
-    $p = Start-Process -FilePath (Join-Path $root 'update.exe') -ArgumentList '/S' -Verb RunAs -PassThru -Wait
+    $setupArgs = @('/S')
+    if ($target) {
+        $setupArgs += ('/D=' + $target)
+    }
+    $p = Start-Process -FilePath (Join-Path $root 'update.exe') -ArgumentList $setupArgs -Verb RunAs -PassThru -Wait
     Write-UpdateLog "setup installer exited with $($p.ExitCode)"
     $launch = Get-LaunchApp
     $appName = [System.IO.Path]::GetFileNameWithoutExtension($launch)
@@ -1041,6 +1061,10 @@ if ($kind -eq 'msi') {
         Start-Process -FilePath $launch
         Write-UpdateLog $(if ($p.ExitCode -eq 0) { 'update installed; reopened the app' } else { 'update failed; reopened the current version' })
     }
+}
+$service = Get-CimInstance Win32_Service -Filter ("Name='{0}'" -f $serviceName) -ErrorAction SilentlyContinue
+if ($service) {
+    Write-UpdateLog "service path: $($service.PathName)"
 }
 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 "#;
@@ -1055,6 +1079,11 @@ fn install_impl(archive: &Path) -> ResultType<()> {
         bail!("the downloaded update does not match this installation");
     }
     let app = std::env::current_exe()?;
+    // Install where the service runs, not where this GUI happens to be: the
+    // service spawns `--server`/`--cm`, so updating another directory leaves
+    // the accepted sessions on the old version.
+    let target =
+        crate::platform::service_install_dir().or_else(|| app.parent().map(Path::to_path_buf));
     // The setup exe may create the installed app only while it runs, so the
     // helper reopens this path after the install, when it exists.
     let installed = PathBuf::from(crate::platform::get_install_info().3);
@@ -1084,6 +1113,7 @@ fn install_impl(archive: &Path) -> ResultType<()> {
                 "-File",
             ])
             .arg(&script)
+            .arg(target.as_deref().unwrap_or_else(|| Path::new("")))
             .env("FLASHDESK_UPDATE_PID", std::process::id().to_string())
             .env("FLASHDESK_UPDATE_APP", &app)
             .env("FLASHDESK_UPDATE_INSTALLED", &installed)

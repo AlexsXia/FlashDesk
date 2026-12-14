@@ -20,6 +20,9 @@ Unicode true
 !endif
 
 Name "FlashDesk ${VERSION}"
+; Left empty on purpose: the in-app updater passes /D=<service install dir>,
+; which becomes $INSTDIR. Interactive runs use the MSI's own directory page.
+InstallDir ""
 OutFile "${OUTFILE}"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
@@ -53,7 +56,12 @@ Section "Install"
   Goto finished
 
 silent:
+  StrCmp $INSTDIR "" silent_default
+  ExecWait '"$SYSDIR\msiexec.exe" /i "$PLUGINSDIR\FlashDesk.msi" /qn LAUNCH_TRAY_APP=N REBOOT=ReallySuppress /norestart INSTALLFOLDER_INNER="$INSTDIR"' $0
+  Goto silent_result
+silent_default:
   ExecWait '"$SYSDIR\msiexec.exe" /i "$PLUGINSDIR\FlashDesk.msi" /qn LAUNCH_TRAY_APP=N REBOOT=ReallySuppress /norestart' $0
+silent_result:
   StrCmp $0 "0" silent_ok
   StrCmp $0 "1641" silent_ok
   StrCmp $0 "3010" silent_ok

@@ -19,16 +19,16 @@ import '../widgets/xia_exit_confirm.dart';
 import '../widgets/xia_feedback.dart';
 import 'xia_keymap_overlay.dart';
 
-const _kSheetBg = Color(0xFF2C2C2E);
-const _kCardBg = Color(0xFF3A3A3C);
-const _kTileBg = Color(0xFF48484A);
-const _kInnerBg = Color(0xFF232325);
-const _kDivider = Color(0xFF48484A);
+const _kSheetBg = Color(0xFF000000);
+const _kCardBg = Color(0xFF1C1C1E);
+const _kTileBg = Color(0xFF2C2C2E);
+const _kInnerBg = Color(0xFF2C2C2E);
+const _kDivider = Color(0xFF38383A);
 const _kMutedText = Color(0xFFAEAEB2);
 const _kBlue = Color(0xFF3B6BF6);
 const _kOrange = Color(0xFFFF9F0A);
 
-/// Xia 远程风格的远控“操作”面板：底部弹出的深色面板。
+/// Xia 远程风格的远控“操作”面板：竖屏从底部弹出，横屏从右侧滑出。
 void showXiaSessionPanel(
   BuildContext context,
   String id,
@@ -38,36 +38,78 @@ void showXiaSessionPanel(
   VoidCallback? onKeymapChanged,
   VoidCallback? onEditKeymap,
 }) {
+  Widget panel({required bool sideSheet}) => _XiaSessionPanel(
+        id: id,
+        ffi: ffi,
+        sideSheet: sideSheet,
+        onChat: onChat,
+        onSmallWindow: onSmallWindow,
+        onKeymapChanged: onKeymapChanged,
+        onEditKeymap: onEditKeymap,
+      );
+  final media = MediaQuery.of(context);
+  if (media.orientation == Orientation.landscape) {
+    Navigator.of(context).push(_XiaSideSheetRoute(
+      width: media.size.width * 0.45,
+      builder: (_) => panel(sideSheet: true),
+    ));
+    return;
+  }
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withOpacity(0.35),
     builder: (sheetContext) {
-      final media = MediaQuery.of(sheetContext);
-      final landscape = media.orientation == Orientation.landscape;
+      final m = MediaQuery.of(sheetContext);
       return SizedBox(
-        height: math.min(
-          media.size.height * (landscape ? 0.82 : 0.52),
-          landscape ? 420 : 520,
-        ),
-        child: _XiaSessionPanel(
-          id: id,
-          ffi: ffi,
-          onChat: onChat,
-          onSmallWindow: onSmallWindow,
-          onKeymapChanged: onKeymapChanged,
-          onEditKeymap: onEditKeymap,
-        ),
+        height: math.min(m.size.height * 0.64, 600),
+        child: panel(sideSheet: false),
       );
     },
   );
+}
+
+/// 横屏操作面板：从右侧滑入，宽度约为屏幕的 45%。
+class _XiaSideSheetRoute extends PageRouteBuilder<void> {
+  _XiaSideSheetRoute({required double width, required WidgetBuilder builder})
+      : super(
+          opaque: false,
+          barrierDismissible: true,
+          barrierColor: Colors.black.withOpacity(0.24),
+          barrierLabel: 'Xia session panel',
+          transitionDuration: const Duration(milliseconds: 220),
+          reverseTransitionDuration: const Duration(milliseconds: 180),
+          pageBuilder: (context, animation, secondaryAnimation) => Align(
+            alignment: Alignment.centerRight,
+            child: SizedBox(
+              width: width,
+              height: MediaQuery.of(context).size.height,
+              child: builder(context),
+            ),
+          ),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            final curved = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
+            );
+            return SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(1, 0),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            );
+          },
+        );
 }
 
 class _XiaSessionPanel extends StatefulWidget {
   const _XiaSessionPanel({
     required this.id,
     required this.ffi,
+    required this.sideSheet,
     this.onChat,
     this.onSmallWindow,
     this.onKeymapChanged,
@@ -76,6 +118,7 @@ class _XiaSessionPanel extends StatefulWidget {
 
   final String id;
   final FFI ffi;
+  final bool sideSheet;
   final VoidCallback? onChat;
   final VoidCallback? onSmallWindow;
   final VoidCallback? onKeymapChanged;
@@ -105,8 +148,9 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
   // 关闭本面板弹出的所有 sheet，回到远控画面。
   void _closePanelRoutes() {
     if (!mounted) return;
-    Navigator.of(context)
-        .popUntil((route) => route is! ModalBottomSheetRoute<dynamic>);
+    Navigator.of(context).popUntil((route) =>
+        route is! ModalBottomSheetRoute<dynamic> &&
+        route is! _XiaSideSheetRoute);
   }
 
   Future<void> _toggleMute() async {
@@ -223,77 +267,59 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
+      borderRadius: widget.sideSheet
+          ? const BorderRadius.horizontal(left: Radius.circular(16))
+          : const BorderRadius.vertical(top: Radius.circular(16)),
       child: Container(
         color: _kSheetBg,
         child: SafeArea(
-          top: false,
-          child: ListView(
-            padding: const EdgeInsets.only(top: 12, bottom: 18),
+          top: widget.sideSheet,
+          left: false,
+          child: Column(
             children: [
-              Obx(() => _needsSecurityAttention
-                  ? Padding(
-                      padding: const EdgeInsets.only(bottom: 9),
-                      child: _securityWarning(),
-                    )
-                  : const SizedBox.shrink()),
-              _groupTitle(translate('Quick actions')),
-              _quickTiles(),
-              _groupTitle(translate('Image Quality')),
-              _menuCard([
-                _menuRow(Icons.high_quality_outlined, translate('Image Quality'), _showQuality),
-              ]),
-              _groupTitle(translate('Screen')),
-              _menuCard([
-                _menuRow(Icons.monitor_outlined, translate('Screen'), _showScreen),
-              ]),
-              _groupTitle(translate('Input')),
-              _keyMappingCard(),
-              const SizedBox(height: 9),
-              _pointerCard(),
-              _groupTitle(translate('Security')),
-              _menuCard([
-                _menuRow(Icons.gpp_maybe_outlined, translate('Security'), _showSecurity,
-                    color: _kOrange),
-              ]),
-              _groupTitle(translate('Tools')),
-              _menuCard([
-                _menuRow(Icons.usb, translate('Peripherals'), _showPeripherals),
-                _menuRow(Icons.inventory_2_outlined, translate('Tools'), _showTools),
-              ]),
-              _groupTitle(translate('More')),
-              _menuCard([
-                _menuRow(Icons.grid_view, translate('More'), _showMore),
-              ]),
-              _groupTitle(translate('System shortcuts')),
-              _menuCard([
-                _menuRow(Icons.apple, translate('System shortcuts'), _showSystemShortcuts),
-              ]),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _securityWarning() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 13),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(5),
-        onTap: _showSecurity,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            children: [
-              Icon(Icons.bolt, size: 15, color: _kOrange),
-              SizedBox(width: 5),
-              Text(
-                translate('Privacy and security need attention'),
-                style: TextStyle(
-                  color: _kOrange,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+              if (widget.sideSheet) _sideSheetHeader() else _grabber(),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.only(
+                      top: widget.sideSheet ? 2 : 8, bottom: 20),
+                  children: [
+                    Obx(() => _needsSecurityAttention
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                            child: _securityWarning(),
+                          )
+                        : const SizedBox.shrink()),
+                    _groupTitle(translate('Quick actions')),
+                    _quickTiles(),
+                    _groupTitle(translate('Input')),
+                    _keyMappingCard(),
+                    const SizedBox(height: 10),
+                    _pointerCard(),
+                    const SizedBox(height: 16),
+                    _menuCard([
+                      _menuRow(Icons.high_quality_outlined,
+                          translate('Image Quality'), _showQuality),
+                      _menuRow(Icons.monitor_outlined, translate('Screen'),
+                          _showScreen),
+                    ]),
+                    const SizedBox(height: 10),
+                    _menuCard([
+                      _menuRow(Icons.gpp_maybe_outlined,
+                          translate('Security'), _showSecurity,
+                          color: _kOrange),
+                      _menuRow(Icons.usb, translate('Peripherals'),
+                          _showPeripherals),
+                      _menuRow(Icons.inventory_2_outlined,
+                          translate('Tools'), _showTools),
+                    ]),
+                    const SizedBox(height: 10),
+                    _menuCard([
+                      _menuRow(
+                          Icons.grid_view, translate('More'), _showMore),
+                      _menuRow(Icons.apple, translate('System shortcuts'),
+                          _showSystemShortcuts),
+                    ]),
+                  ],
                 ),
               ),
             ],
@@ -303,14 +329,81 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
     );
   }
 
+  Widget _sideSheetHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 6, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              translate('Actions'),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close, size: 20, color: _kMutedText),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _grabber() {
+    return Container(
+      width: 36,
+      height: 5,
+      margin: const EdgeInsets.only(top: 8, bottom: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.22),
+        borderRadius: BorderRadius.circular(2.5),
+      ),
+    );
+  }
+
+  Widget _securityWarning() {
+    return Material(
+      color: _kOrange.withOpacity(0.12),
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _showSecurity,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              const Icon(Icons.bolt, size: 16, color: _kOrange),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  translate('Privacy and security need attention'),
+                  style: const TextStyle(
+                    color: _kOrange,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const Icon(Icons.chevron_right, size: 15, color: _kOrange),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _groupTitle(String title) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Text(
         title,
         style: const TextStyle(
           color: _kMutedText,
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -320,21 +413,24 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
   Widget _quickTiles() {
     final tiles = <Widget>[
       _tile(Icons.logout_rounded, translate('Exit session'), _exitSession),
-      _tile(Icons.screen_rotation_outlined, translate('Rotate screen'), _toggleOrientation),
+      _tile(Icons.screen_rotation_outlined, translate('Rotate screen'),
+          _toggleOrientation),
       _tile(_muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
           translate('Sound'), _toggleMute),
       _tile(Icons.visibility_outlined, translate('View only'), _toggleViewOnly,
           active: _viewOnly),
-      _tile(Icons.picture_in_picture_alt_outlined, translate('Mini window'), _smallWindow),
+      _tile(Icons.picture_in_picture_alt_outlined, translate('Mini window'),
+          _smallWindow),
     ];
-    return SizedBox(
-      height: 57,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
-        itemCount: tiles.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, index) => tiles[index],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: tiles[i]),
+          ],
+        ],
       ),
     );
   }
@@ -343,22 +439,25 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
       {bool active = false}) {
     return Material(
       color: active ? _kBlue : _kTileBg,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: SizedBox(
-          width: 59,
+          height: 64,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 17, color: Colors.white),
+              Icon(icon, size: 20, color: Colors.white),
               const SizedBox(height: 6),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                ),
               ),
             ],
           ),
@@ -382,12 +481,12 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
               onTap: () => _toggleKeyMapping(!mappingOn),
               child: Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 child: Row(
                   children: [
                     Container(
-                      width: 20,
-                      height: 20,
+                      width: 22,
+                      height: 22,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         border: Border.all(color: Colors.white, width: 1.1),
@@ -402,14 +501,15 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 9),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             translate('Key mapping'),
-                            style: TextStyle(color: Colors.white, fontSize: 12),
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 14),
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -464,15 +564,15 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 12, color: Colors.white),
+              Icon(icon, size: 13, color: Colors.white),
               const SizedBox(width: 5),
               Text(
                 label,
-                style: const TextStyle(color: Colors.white, fontSize: 12),
+                style: const TextStyle(color: Colors.white, fontSize: 13),
               ),
             ],
           ),
@@ -511,11 +611,12 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
       Column(
         children: [
           Container(
-            height: 33,
-            padding: const EdgeInsets.all(2),
+            height: 36,
+            margin: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+            padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               color: _kInnerBg,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
               children: [
@@ -529,13 +630,13 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(7, 1, 1, 1),
+            padding: const EdgeInsets.fromLTRB(12, 0, 6, 2),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     translate('Show mouse buttons'),
-                    style: TextStyle(color: Colors.white, fontSize: 12),
+                    style: TextStyle(color: Colors.white, fontSize: 13),
                   ),
                 ),
                 Transform.scale(
@@ -553,7 +654,7 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
           ),
           if (mode == XiaInputMode.trackpad)
             Padding(
-              padding: const EdgeInsets.fromLTRB(7, 0, 7, 5),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Row(
                 children: [
                   Text(
@@ -645,12 +746,11 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
 
   Widget _card(Widget child) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 11),
-      padding: const EdgeInsets.all(3),
+      margin: const EdgeInsets.symmetric(horizontal: 12),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: _kCardBg,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: child,
     );
@@ -658,11 +758,11 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
 
   Widget _menuCard(List<Widget> rows) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 11),
+      margin: const EdgeInsets.symmetric(horizontal: 12),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: _kCardBg,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         children: [
@@ -671,7 +771,7 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
               const Divider(
                 height: 1,
                 thickness: 1,
-                indent: 11,
+                indent: 40,
                 color: _kDivider,
               ),
             rows[i],
@@ -688,18 +788,19 @@ class _XiaSessionPanelState extends State<_XiaSessionPanel> {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           child: Row(
             children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 9),
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   label,
-                  style: TextStyle(color: color, fontSize: 13),
+                  style: TextStyle(color: color, fontSize: 14),
                 ),
               ),
-              const Icon(Icons.chevron_right, size: 13, color: _kMutedText),
+              const Icon(Icons.chevron_right,
+                  size: 16, color: Color(0xFF636366)),
             ],
           ),
         ),

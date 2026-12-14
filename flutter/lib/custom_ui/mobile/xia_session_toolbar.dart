@@ -9,7 +9,7 @@ import '../xia_defaults.dart';
 const _kBarIcon = Colors.white;
 const _kBarLabel = Color(0xB3FFFFFF);
 
-/// Xia 远程风格的远控底栏：展开所有窗口 / 显示桌面 / 键盘 / 静音 / 操作。
+/// Xia 远程风格的远控底栏：展开所有窗口 / 显示桌面 / 键盘 / 操作。
 class XiaSessionToolbar extends StatefulWidget {
   const XiaSessionToolbar({
     Key? key,
@@ -31,13 +31,6 @@ class _XiaSessionToolbarState extends State<XiaSessionToolbar> {
 
   bool get _isMac => ffi.ffiModel.pi.platform == kPeerPlatformMacOS;
   bool get _isWin => ffi.ffiModel.pi.platform == kPeerPlatformWindows;
-
-  bool get _muted => bind.sessionGetToggleOptionSync(
-      sessionId: ffi.sessionId, arg: 'disable-audio');
-
-  bool get _audioAllowed =>
-      ffi.connType == ConnType.defaultConn &&
-      ffi.ffiModel.permissions['audio'] != false;
 
   void _sendKey(String name,
       {bool ctrl = false, bool alt = false, bool command = false}) {
@@ -74,12 +67,6 @@ class _XiaSessionToolbarState extends State<XiaSessionToolbar> {
     }
   }
 
-  Future<void> _toggleMute() async {
-    await bind.sessionToggleOption(
-        sessionId: ffi.sessionId, value: 'disable-audio');
-    if (mounted) setState(() {});
-  }
-
   Future<void> _togglePointerMode() async {
     final next = xiaInputModeNotifier.value == XiaInputMode.trackpad
         ? XiaInputMode.touch
@@ -97,66 +84,81 @@ class _XiaSessionToolbarState extends State<XiaSessionToolbar> {
   Widget build(BuildContext context) {
     final landscape =
         MediaQuery.of(context).orientation == Orientation.landscape;
-    return SafeArea(
-      top: false,
-      bottom: false,
-      left: false,
-      right: landscape,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: landscape ? 0 : 4),
-        child: ValueListenableBuilder<XiaInputMode>(
-          valueListenable: xiaInputModeNotifier,
-          builder: (context, mode, _) {
-            final muted = _muted;
-            final items = <Widget>[
-              if (_isMac || _isWin) ...[
-                _item(Icons.grid_view_rounded, translate('All windows'),
-                    _showAllWindows),
-                _item(Icons.desktop_windows_outlined,
-                    translate('Show desktop'), _showDesktop),
-              ],
-              _item(
-                mode == XiaInputMode.trackpad
-                    ? Icons.touch_app_outlined
-                    : Icons.mouse_outlined,
-                mode == XiaInputMode.trackpad
-                    ? translate('Trackpad')
-                    : (mode == XiaInputMode.touch
-                        ? translate('Touch')
-                        : translate('Mouse')),
-                _togglePointerMode,
-                active: true,
-              ),
-              _item(Icons.keyboard_outlined, translate('Keyboard'),
-                  widget.onKeyboard),
-              if (_audioAllowed)
-                _item(
-                  muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
-                  muted ? translate('Muted') : translate('Mute'),
-                  _toggleMute,
-                ),
-              _item(Icons.tune_rounded, translate('Actions'), widget.onPanel),
-            ];
-            if (landscape) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
+    return ValueListenableBuilder<XiaInputMode>(
+      valueListenable: xiaInputModeNotifier,
+      builder: (context, mode, _) {
+        final pointer = _item(
+          mode == XiaInputMode.trackpad
+              ? Icons.touch_app_outlined
+              : Icons.mouse_outlined,
+          mode == XiaInputMode.trackpad
+              ? translate('Trackpad')
+              : (mode == XiaInputMode.touch
+                  ? translate('Touch')
+                  : translate('Mouse')),
+          _togglePointerMode,
+          active: true,
+        );
+        if (landscape) {
+          // 横屏时收成右侧竖排，按钮沿安全区分摊到整个高度。
+          final items = <Widget>[
+            _item(Icons.tune_rounded, translate('Actions'), widget.onPanel),
+            _item(Icons.keyboard_outlined, translate('Keyboard'),
+                widget.onKeyboard),
+            pointer,
+            if (_isMac || _isWin) ...[
+              _item(Icons.desktop_windows_outlined,
+                  translate('Show desktop'), _showDesktop),
+              _item(Icons.grid_view_rounded, translate('All windows'),
+                  _showAllWindows),
+            ],
+          ];
+          return SafeArea(
+            top: true,
+            bottom: true,
+            left: false,
+            right: true,
+            minimum: const EdgeInsets.only(right: 8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   for (final item in items)
-                    SizedBox(height: 54, width: 64, child: item),
-                ],
-              );
-            }
-            return SizedBox(
-              height: 58,
-              child: Row(
-                children: [
-                  for (final item in items) Expanded(child: item),
+                    SizedBox(height: 62, width: 64, child: item),
                 ],
               ),
-            );
-          },
-        ),
-      ),
+            ),
+          );
+        }
+        final items = <Widget>[
+          if (_isMac || _isWin) ...[
+            _item(Icons.grid_view_rounded, translate('All windows'),
+                _showAllWindows),
+            _item(Icons.desktop_windows_outlined,
+                translate('Show desktop'), _showDesktop),
+          ],
+          pointer,
+          _item(Icons.keyboard_outlined, translate('Keyboard'),
+              widget.onKeyboard),
+          _item(Icons.tune_rounded, translate('Actions'), widget.onPanel),
+        ];
+        return SafeArea(
+          top: false,
+          bottom: true,
+          left: true,
+          right: true,
+          minimum: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+          child: SizedBox(
+            height: 58,
+            child: Row(
+              children: [
+                for (final item in items) Expanded(child: item),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

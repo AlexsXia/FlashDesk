@@ -619,6 +619,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         return false;
       },
       child: Scaffold(
+          backgroundColor: kColorCanvas,
           // workaround for https://github.com/rustdesk/rustdesk/issues/3131
           floatingActionButtonLocation: keyboardIsVisible
               ? FABLocation(FloatingActionButtonLocation.endFloat, 0, -35)
@@ -653,14 +654,14 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 children: [
                   gFFI.ffiModel.pi.isSet.isTrue &&
                           gFFI.ffiModel.waitForFirstImage.isTrue
-                      ? emptyOverlay(MyTheme.canvasColor)
+                      ? emptyOverlay(kColorCanvas)
                       : () {
                           gFFI.ffiModel.tryShowAndroidActionsOverlay();
                           return Offstage();
                         }(),
                   _bottomWidget(),
                   gFFI.ffiModel.pi.isSet.isFalse
-                      ? emptyOverlay(MyTheme.canvasColor)
+                      ? emptyOverlay(kColorCanvas)
                       : Offstage(),
                 ],
               )),
@@ -686,7 +687,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                     });
                                   }
                                   return Container(
-                                    color: MyTheme.canvasColor,
+                                    color: kColorCanvas,
                                     child: inputModel.isPhysicalMouse.value
                                         ? getBodyForMobile()
                                         : _wrapTouchInput(getBodyForMobile()),
@@ -758,7 +759,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       bottom: 0,
       left: landscape ? null : 0,
       right: 0,
-      child: landscape ? Center(child: toolbar) : toolbar,
+      child: toolbar,
     );
   }
 
@@ -894,7 +895,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   Widget getBodyForMobile() {
     return Container(
-        color: MyTheme.canvasColor,
+        color: kColorCanvas,
         child: Stack(children: () {
           final paints = [
             ImagePaint(ffiModel: gFFI.ffiModel),

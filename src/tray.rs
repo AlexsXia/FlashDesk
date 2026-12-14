@@ -28,6 +28,11 @@ pub fn start_tray() {
     #[cfg(target_os = "linux")]
     crate::server::check_zombie();
 
+    // The tray runs in the user's session with the account token, unlike the
+    // service's server process, and outlives the main window.
+    #[cfg(windows)]
+    crate::flashdesk_update::start_remote_commands();
+
     allow_err!(make_tray());
 }
 

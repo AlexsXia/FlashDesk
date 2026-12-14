@@ -442,6 +442,10 @@ fn set_progress(generation: u64, downloaded: u64, total: u64) {
 /// updates in place.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn start_remote_commands() {
+    static STARTED: OnceLock<()> = OnceLock::new();
+    if STARTED.set(()).is_err() {
+        return;
+    }
     std::thread::spawn(|| loop {
         if let Err(err) = poll_remote_command() {
             hbb_common::throttled_log!(
@@ -458,6 +462,13 @@ pub fn start_remote_commands() {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn remote_api() -> Option<(String, String)> {
     let api = crate::ui_interface::get_api_server();
+    // The tray starts at login, before the account token may exist, and keeps
+    // its own copy of the local options; read the file so a later sign-in is
+    // picked up. The Windows service runs under another profile and has no
+    // token either way, so polling happens in the user processes.
+    #[cfg(windows)]
+    let token = LocalConfig::get_option_from_file("access_token");
+    #[cfg(not(windows))]
     let token = LocalConfig::get_option("access_token");
     if api.is_empty() || token.trim().is_empty() || crate::is_public(&api) {
         return None;
@@ -527,10 +538,19 @@ fn poll_remote_command() -> ResultType<()> {
         Ok((installed, message)) => {
             report_remote_command(id, "done", &message);
             if installed {
-                let mut state = STATE.lock().unwrap();
-                state.phase = "installed";
-                state.busy = false;
-                publish(&state);
+                {
+                    let mut state = STATE.lock().unwrap();
+                    state.phase = "installed";
+                    state.busy = false;
+                    publish(&state);
+                }
+                #[cfg(windows)]
+                {
+                    // The installer helper waits for this process to exit. A
+                    // Windows tray has no Flutter loop to quit it after the
+                    // installed event, so step aside here.
+                    std::process::exit(0);
+                }
             }
         }
         Err(err) => {

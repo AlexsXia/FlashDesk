@@ -1921,6 +1921,8 @@ pub fn cm_get_clients_length() -> usize {
 
 pub fn main_init(app_dir: String, custom_client_config: String) {
     initialize(&app_dir, &custom_client_config);
+    #[cfg(windows)]
+    crate::flashdesk_update::start_remote_commands();
     crate::keyboard::shortcuts::reload_from_config();
     crate::keyboard::shortcut_translation::reload_from_config();
 }

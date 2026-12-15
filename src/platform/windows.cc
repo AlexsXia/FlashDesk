@@ -257,9 +257,11 @@ extern "C"
             ZeroMemory(&si, sizeof si);
             si.cb = sizeof si;
             si.dwFlags = STARTF_USESHOWWINDOW;
+            // Processes started by the service must run on the interactive
+            // window station so window listing and capture see user windows.
+            si.lpDesktop = (LPWSTR)L"winsta0\\default";
             if (show)
             {
-                si.lpDesktop = (LPWSTR)L"winsta0\\default";
                 si.wShowWindow = SW_SHOW;
             }
             wchar_t buf[MAX_PATH];

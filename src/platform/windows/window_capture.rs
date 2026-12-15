@@ -22,8 +22,8 @@ use winapi::{
             BringWindowToTop, CloseDesktop, EnumDesktopWindows, EnumWindows, GetClassNameW,
             GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
             GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, OpenInputDesktop,
-            SetForegroundWindow, ShowWindow, DESKTOP_ENUMERATE, GWL_EXSTYLE, SW_RESTORE,
-            WS_EX_TOOLWINDOW,
+            SetForegroundWindow, ShowWindow, DESKTOP_ENUMERATE, DESKTOP_READOBJECTS, GWL_EXSTYLE,
+            SW_RESTORE, WS_EX_TOOLWINDOW,
         },
     },
 };
@@ -100,9 +100,7 @@ fn capture_allowed() -> bool {
     unsafe {
         let _ = RoInitialize(RO_INIT_MULTITHREADED);
     }
-    !super::is_prelogin()
-        && base::platform::windows::is_windows_version_or_greater(10, 0, 18362, 0, 0)
-        && GraphicsCaptureSession::IsSupported().unwrap_or(false)
+    !super::is_prelogin() && GraphicsCaptureSession::IsSupported().unwrap_or(false)
 }
 
 unsafe fn class_name(hwnd: HWND) -> String {
@@ -229,9 +227,6 @@ pub fn list_windows() -> ResultType<Vec<WindowEntry>> {
     // The installed service starts --server on its own desktop; enumeration and
     // capture must run on the user's input desktop.
     super::try_change_desktop();
-    if !capture_allowed() {
-        return Ok(Vec::new());
-    }
     let mut context = EnumContext {
         own_pid: std::process::id(),
         app_names: HashMap::new(),
@@ -241,7 +236,8 @@ pub fn list_windows() -> ResultType<Vec<WindowEntry>> {
         // EnumWindows only enumerates the calling thread's desktop; use the
         // input desktop explicitly in case try_change_desktop() could not
         // switch this thread.
-        let desktop = OpenInputDesktop(0, FALSE, DESKTOP_ENUMERATE);
+        let desktop = OpenInputDesktop(0, FALSE, DESKTOP_ENUMERATE | DESKTOP_READOBJECTS);
+        let input_desktop = !desktop.is_null();
         if desktop.is_null() {
             EnumWindows(
                 Some(enum_window),
@@ -255,6 +251,11 @@ pub fn list_windows() -> ResultType<Vec<WindowEntry>> {
             );
             CloseDesktop(desktop);
         }
+        log::debug!(
+            "list_windows: {} entries, input desktop: {}",
+            context.entries.len(),
+            input_desktop
+        );
     }
     let mut entries = context.entries;
     entries.sort_by(|a, b| {
@@ -268,9 +269,6 @@ pub fn list_windows() -> ResultType<Vec<WindowEntry>> {
 
 pub fn find_window(window_id: u32) -> ResultType<Option<WindowEntry>> {
     super::try_change_desktop();
-    if !capture_allowed() {
-        return Ok(None);
-    }
     let hwnd = hwnd_from_id(window_id);
     if unsafe { IsWindow(hwnd) } == FALSE {
         return Ok(None);

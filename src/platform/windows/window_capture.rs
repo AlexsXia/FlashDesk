@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use hbb_common::{anyhow::anyhow, bail, ResultType};
+use hbb_common::{anyhow::anyhow, bail, log, ResultType};
 #[cfg(feature = "vram")]
 use scrap::AdapterDevice;
 use scrap::{Frame, PixelBuffer, TraitCapturer};
